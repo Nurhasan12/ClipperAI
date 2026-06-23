@@ -4,7 +4,9 @@ Speaker tracking: mengikuti pembicara yang aktif (wajah terbesar) secara dinamis
 """
 import os
 import subprocess
+# pyrefly: ignore [missing-import]
 import cv2
+# pyrefly: ignore [missing-import]
 import numpy as np
 from typing import List, Optional, Tuple
 
