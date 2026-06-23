@@ -202,7 +202,7 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
               transition={{ duration: 0.3 }}
               className="overflow-hidden"
             >
-              <div className="mt-4 glass rounded-2xl p-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className="mt-4 glass rounded-2xl p-5 grid grid-cols-3 gap-2 sm:grid-cols-3">
                 {/* Jumlah Klip */}
                 <div className="space-y-2 col-span-2 sm:col-span-1">
                   <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
@@ -250,14 +250,14 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                     Gaya Subtitle
                   </label>
                   <div className="flex gap-1">
-                    {(["tiktok", "reels", "shorts"] as const).map((style) => (
+                    {(["tiktok", "reels", "shorts", "none"] as const).map((style) => (
                       <button
                         key={style}
                         type="button"
                         onClick={() =>
                           setSettings({ ...settings, subtitle_style: style })
                         }
-                        className="flex-1 py-2 rounded-lg text-xs font-medium capitalize transition-all"
+                        className="flex-1 py-2 rounded-lg text-xs font-medium transition-all"
                         style={{
                           background:
                             settings.subtitle_style === style
@@ -267,14 +267,14 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                           border: "1px solid rgba(255,255,255,0.08)",
                         }}
                       >
-                        {style}
+                        {style === "none" ? "Tanpa Subtitle" : style.charAt(0).toUpperCase() + style.slice(1)}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Musik */}
-                <div className="space-y-2 col-span-2 sm:col-span-1">
+                {/* <div className="space-y-2 col-span-2 sm:col-span-1">
                   <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
                     Background Musik
                   </label>
@@ -294,7 +294,7 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                   >
                     {settings.add_music ? "🎵 Aktif" : "🔇 Non-aktif"}
                   </button>
-                </div>
+                </div> */}
               </div>
             </motion.div>
           )}

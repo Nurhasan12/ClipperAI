@@ -11,7 +11,7 @@ export interface ProcessRequest {
   url: string;
   num_clips: number;
   max_duration: "15-30" | "30-60" | "60-90";
-  subtitle_style: "tiktok" | "reels" | "shorts";
+  subtitle_style: "tiktok" | "reels" | "shorts" | "none";
   add_music: boolean;
 }
 

@@ -7,6 +7,7 @@ class SubtitleStyle(str, Enum):
     tiktok = "tiktok"
     reels = "reels"
     shorts = "shorts"
+    none = "none"
 
 
 class ClipDuration(str, Enum):

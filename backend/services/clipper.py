@@ -54,13 +54,17 @@ def _get_crop_size(video_width: int, video_height: int, target_w: int = 1080, ta
 
 def _detect_active_speaker(frame, face_cascade, video_width: int, video_height: int) -> Optional[Tuple[int, int]]:
     """
-    Deteksi "pembicara aktif" dari satu frame.
-    Heuristik: wajah TERBESAR = paling dekat ke kamera = sedang aktif berbicara.
-    Returns (center_x, center_y) atau None.
+    Deteksi "pembicara aktif" dari satu frame secara responsif dan cepat.
+    Menurunkan skala frame untuk mempercepat deteksi wajah secara signifikan.
     """
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    scale = 360.0 / video_height
+    small_w = int(video_width * scale)
+    small_h = 360
+    small_frame = cv2.resize(frame, (small_w, small_h))
+
+    gray = cv2.cvtColor(small_frame, cv2.COLOR_BGR2GRAY)
     faces = face_cascade.detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=4, minSize=(30, 30)
+        gray, scaleFactor=1.1, minNeighbors=4, minSize=(20, 20)
     )
 
     if len(faces) == 0:
@@ -68,12 +72,16 @@ def _detect_active_speaker(frame, face_cascade, video_width: int, video_height: 
 
     if len(faces) == 1:
         fx, fy, fw, fh = faces[0]
-        return (fx + fw // 2, fy + fh // 2)
+        cx = int((fx + fw // 2) / scale)
+        cy = int((fy + fh // 2) / scale)
+        return (cx, cy)
 
     # Banyak wajah: pilih yang terbesar (paling dekat kamera = aktif bicara)
     largest = max(faces, key=lambda f: f[2] * f[3])
     fx, fy, fw, fh = largest
-    return (fx + fw // 2, fy + fh // 2)
+    cx = int((fx + fw // 2) / scale)
+    cy = int((fy + fh // 2) / scale)
+    return (cx, cy)
 
 
 def get_speaker_keyframes(
@@ -137,6 +145,58 @@ def get_speaker_keyframes(
     return keyframes
 
 
+def _cluster_coordinates(values: List[int], gap: int) -> List[int]:
+    """Helper untuk mengelompokkan nilai koordinat yang berdekatan."""
+    sorted_vals = sorted(list(set(values)))
+    if not sorted_vals:
+        return []
+
+    clusters = []
+    current_cluster = [sorted_vals[0]]
+
+    for val in sorted_vals[1:]:
+        if val - current_cluster[-1] <= gap:
+            current_cluster.append(val)
+        else:
+            clusters.append(current_cluster)
+            current_cluster = [val]
+    clusters.append(current_cluster)
+
+    return [int(np.mean(cluster)) for cluster in clusters]
+
+
+def _stabilize_keyframes(
+    keyframes: List[Tuple[float, int, int]],
+    threshold_x: int = 150,  # Gap clustering horizontal
+    threshold_y: int = 100,  # Gap clustering vertikal
+) -> List[Tuple[float, int, int]]:
+    """
+    Stabilkan pergerakan kamera dengan mendeteksi posisi jangkar tetap pembicara
+    (anchor positions) lewat clustering seluruh durasi video.
+    Menghilangkan goyangan akibat pembicara yang bergerak kanan-kiri sedikit.
+    """
+    if not keyframes:
+        return keyframes
+
+    # Ambil semua koordinat x dan y
+    x_values = [kf[1] for kf in keyframes]
+    y_values = [kf[2] for kf in keyframes]
+
+    # Temukan anchor/titik pusat kerumunan koordinat
+    anchors_x = _cluster_coordinates(x_values, threshold_x)
+    anchors_y = _cluster_coordinates(y_values, threshold_y)
+
+    stabilized = []
+    for t, x, y in keyframes:
+        # Snap ke anchor x terdekat
+        stable_x = min(anchors_x, key=lambda a: abs(a - x)) if anchors_x else x
+        # Snap ke anchor y terdekat
+        stable_y = min(anchors_y, key=lambda a: abs(a - y)) if anchors_y else y
+        stabilized.append((t, stable_x, stable_y))
+
+    return stabilized
+
+
 def _smooth_keyframes(keyframes: List[Tuple[float, int, int]], window: int = 2) -> List[Tuple[float, int, int]]:
     """
     Haluskan pergerakan kamera dengan moving average.
@@ -160,36 +220,24 @@ def _smooth_keyframes(keyframes: List[Tuple[float, int, int]], window: int = 2) 
 
 def _make_ffmpeg_crop_expr(keyframes: List[Tuple[float, int, int]], coord: str) -> str:
     """
-    Buat ekspresi FFmpeg untuk interpolasi linear posisi crop.
+    Buat ekspresi FFmpeg untuk posisi crop pembicara.
     coord: 'x' atau 'y'
     
-    Menghasilkan: if(lt(t,t1), v0+(v1-v0)*(t-t0)/(t1-t0), if(lt(t,t2),...))
-    yang merupakan piecewise linear interpolation.
+    Menghasilkan step-wise camera jumps (hard cuts/langsung snap ke pembicara).
     """
     idx = 1 if coord == "x" else 2
 
     if len(keyframes) == 1:
         return str(keyframes[0][idx])
 
-    # Build nested if expressions dari belakang
+    # Build nested if expressions dari belakang untuk step-wise snap
     result = str(keyframes[-1][idx])
 
     for i in range(len(keyframes) - 2, -1, -1):
-        t0 = keyframes[i][0]
         t1 = keyframes[i + 1][0]
         v0 = keyframes[i][idx]
-        v1 = keyframes[i + 1][idx]
-        dt = t1 - t0
-
-        if dt <= 0:
-            interp = str(v0)
-        elif v0 == v1:
-            interp = str(v0)
-        else:
-            # Linear interpolation: v0 + (v1-v0) * (t-t0) / (t1-t0)
-            interp = f"{v0}+({v1 - v0})*(t-{t0:.3f})/{dt:.3f}"
-
-        result = f"if(lt(t\\,{t1:.3f}),{interp},{result})"
+        # Tahan posisi v0 sampai waktu t1, lalu langsung jump/cut ke posisi berikutnya
+        result = f"if(lt(t,{t1:.3f}),{v0},{result})"
 
     return result
 
@@ -210,10 +258,10 @@ def _build_dynamic_vf(
     y_expr = _make_ffmpeg_crop_expr(keyframes, "y")
 
     filters = [
-        # Dynamic crop mengikuti speaker
-        f"crop={crop_w}:{crop_h}:{x_expr}:{y_expr}",
-        # Scale ke 1080x1920
-        f"scale={target_w}:{target_h}",
+        # Dynamic crop mengikuti speaker (enclose expressions in single quotes to escape commas)
+        f"crop={crop_w}:{crop_h}:'{x_expr}':'{y_expr}'",
+        # Scale ke 1080x1920 menggunakan filter lanczos untuk upscaling jernih
+        f"scale={target_w}:{target_h}:flags=lanczos",
     ]
 
     if subtitle_file and os.path.exists(subtitle_file):
@@ -235,10 +283,10 @@ def _build_static_vf(
     if crop_params:
         cx, cy, cw, ch = crop_params
         filters.append(f"crop={cw}:{ch}:{cx}:{cy}")
-        filters.append(f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase")
+        filters.append(f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos")
         filters.append(f"crop={target_w}:{target_h}")
     else:
-        filters.append(f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase")
+        filters.append(f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos")
         filters.append(f"crop={target_w}:{target_h}")
 
     if subtitle_file and os.path.exists(subtitle_file):
@@ -273,9 +321,10 @@ def create_clip(
 
     # ── Generate subtitle ─────────────────────────────────────────────────────
     words = get_words_in_range_from_segments(segments, start_time, end_time)
-    if not subtitle_file and words:
+    if subtitle_style != "none" and not subtitle_file and words:
         subtitle_dir = os.path.dirname(output_path)
-        subtitle_file = os.path.join(subtitle_dir, f"sub_{os.path.basename(output_path)}.ass")
+        clip_basename = os.path.splitext(os.path.basename(output_path))[0]
+        subtitle_file = os.path.join(subtitle_dir, f"sub_{clip_basename}.ass")
         try:
             generate_ass_subtitle(words, start_time, subtitle_file, style=subtitle_style)
             print(f"[Clipper] Subtitle: {len(words)} kata")
@@ -289,10 +338,12 @@ def create_clip(
         raw_keyframes = get_speaker_keyframes(
             video_path, start_time, end_time,
             crop_w, crop_h, video_width, video_height,
-            sample_interval=2.5,
+            sample_interval=0.5,
         )
-        # Haluskan gerakan kamera
-        smooth_kf = _smooth_keyframes(raw_keyframes, window=1)
+        # Stabilkan keyframe untuk mencegah goyang/jitter saat orang yang sama berbicara
+        stabilized_kf = _stabilize_keyframes(raw_keyframes, threshold_x=150)
+        # Haluskan gerakan kamera (window=0 agar kamera sat-set langsung tracking tanpa lagging di tengah)
+        smooth_kf = _smooth_keyframes(stabilized_kf, window=0)
         vf = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, subtitle_file)
     except Exception as e:
         print(f"[Clipper] Warning speaker tracking: {e}, pakai static crop")
@@ -300,7 +351,7 @@ def create_clip(
         vf_used = "static"
 
     # ── FFmpeg command ────────────────────────────────────────────────────────
-    def run_ffmpeg(vf_filter: str, out_path: str, preset: str = "fast", crf: int = 23) -> bool:
+    def run_ffmpeg(vf_filter: str, out_path: str, preset: str = "fast", crf: int = 18) -> bool:
         cmd = [
             "ffmpeg", "-y",
             "-ss", f"{start_time:.3f}",
@@ -335,8 +386,8 @@ def create_clip(
 
     # Attempt 3: simple scale+crop (paling aman)
     print("[Clipper] Retry dengan simple scale+crop...")
-    simple_vf = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h}"
-    if run_ffmpeg(simple_vf, output_path, preset="ultrafast", crf=28):
+    simple_vf = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={target_w}:{target_h}"
+    if run_ffmpeg(simple_vf, output_path, preset="veryfast", crf=22):
         print("[Clipper] ✅ Berhasil simple mode")
         return output_path
 

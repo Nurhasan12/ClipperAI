@@ -26,37 +26,37 @@ def generate_ass_subtitle(
     Returns:
         Path ke file ASS yang dibuat
     """
-    # Style configurations
+    # Style configurations (ditingkatkan untuk resolusi 1080x1920)
     styles = {
         "tiktok": {
             "fontname": "Arial Black",
-            "fontsize": 20,
+            "fontsize": 90,
             "primary_color": "&H00FFFFFF",  # Putih
             "highlight_color": "&H0000FFFF",  # Kuning (BGR)
             "outline_color": "&H00000000",  # Hitam
             "shadow_color": "&H80000000",
             "bold": 1,
-            "margin_v": 60,
+            "margin_v": 350,
         },
         "reels": {
             "fontname": "Arial",
-            "fontsize": 18,
+            "fontsize": 80,
             "primary_color": "&H00FFFFFF",
             "highlight_color": "&H000080FF",  # Oranye
             "outline_color": "&H00000000",
             "shadow_color": "&H80000000",
             "bold": 1,
-            "margin_v": 80,
+            "margin_v": 380,
         },
         "shorts": {
             "fontname": "Arial Rounded MT Bold",
-            "fontsize": 22,
+            "fontsize": 95,
             "primary_color": "&H00FFFF00",  # Kuning
             "highlight_color": "&H0000FF00",  # Hijau lime
             "outline_color": "&H00000000",
             "shadow_color": "&H80000000",
             "bold": -1,
-            "margin_v": 50,
+            "margin_v": 320,
         },
     }
 
@@ -85,8 +85,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if not words:
         return output_path
 
-    # Buat grup kata (baris)
-    groups = _group_words(words, max_words=6, max_duration=3.5)
+    # Buat grup kata (baris - kurangi max_words menjadi 4 agar tidak overflow karena font besar)
+    groups = _group_words(words, max_words=4, max_duration=3.5)
 
     for group in groups:
         if not group:
@@ -94,21 +94,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         group_start = group[0].start - clip_start
         group_end = group[-1].end - clip_start
-        group_text = " ".join(w.word for w in group)
 
         # Tampilkan baris penuh dengan satu kata di-highlight
         for i, word in enumerate(group):
             word_start = word.start - clip_start
             word_end = word.end - clip_start
 
-            # Bangun teks dengan highlighting
+            # Bangun teks dengan highlighting (ubah teks ke UPPERCASE agar premium tiktok-style)
             parts = []
             for j, w in enumerate(group):
+                word_txt = w.word.upper()
                 if j == i:
                     # Kata yang sedang aktif
-                    parts.append(f"{{\\rHighlight}}{w.word}{{\\rDefault}}")
+                    parts.append(f"{{\\rHighlight}}{word_txt}{{\\rDefault}}")
                 else:
-                    parts.append(w.word)
+                    parts.append(word_txt)
 
             line_text = " ".join(parts)
 
