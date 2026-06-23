@@ -2,7 +2,9 @@
 ClipperAI Backend — FastAPI Application Entry Point
 """
 import os
+# pyrefly: ignore [missing-import]
 from fastapi import FastAPI
+# pyrefly: ignore [missing-import]
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
@@ -52,7 +54,11 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    return {"status": "healthy", "gemini_key_set": bool(os.getenv("GEMINI_API_KEY"))}
+    return {
+        "status": "healthy",
+        "gemini_key_set": bool(os.getenv("GEMINI_API_KEY")),
+        "groq_key_set": bool(os.getenv("GROQ_API_KEY")),
+    }
 
 
 if __name__ == "__main__":

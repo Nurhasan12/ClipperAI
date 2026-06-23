@@ -269,11 +269,12 @@ async def run_pipeline(
         )
 
         # ── Step 3: Analyze ──
+        provider = "Groq" if os.getenv("GROQ_API_KEY") else "Gemini"
         update_job(
             job_id,
             status="analyzing",
             progress=50,
-            message="🤖 Menganalisis konten dengan AI (Gemini)...",
+            message=f"🤖 Menganalisis konten dengan AI ({provider})...",
         )
 
         clips_data = await loop.run_in_executor(

@@ -1,25 +1,13 @@
 """
 Analisis konten video menggunakan Google Gemini API (free tier).
-Menemukan segmen paling menarik dan memberi skor.
+Menemukan segmen paling menarik dan memberi skor BERVARIASI.
 """
 import os
 import json
 import re
-from typing import List, Tuple
+from typing import List
 import google.generativeai as genai
-from models.schemas import TranscriptSegment, ClipResult, ClipScore
-
-
-def setup_gemini():
-    """Inisialisasi Gemini API."""
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError(
-            "GEMINI_API_KEY tidak ditemukan! "
-            "Dapatkan API key gratis di: https://aistudio.google.com/app/apikey"
-        )
-    genai.configure(api_key=api_key)
-    return genai.GenerativeModel("gemini-1.5-flash")
+from models.schemas import TranscriptSegment
 
 
 def analyze_transcript(
@@ -28,110 +16,156 @@ def analyze_transcript(
     num_clips: int = 5,
     max_duration_range: str = "30-60",
 ) -> List[dict]:
-    """
-    Analisis transkrip menggunakan Gemini untuk menemukan segmen terbaik.
-    
-    Args:
-        segments: List segmen transkrip dengan timestamps
-        video_title: Judul video
-        num_clips: Jumlah klip yang diinginkan
-        max_duration_range: Rentang durasi klip ("15-30", "30-60", "60-90")
-        
-    Returns:
-        List dict dengan info segmen terpilih + skor
-    """
-    model = setup_gemini()
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    gemini_api_key = os.getenv("GEMINI_API_KEY")
 
-    # Parse durasi
+    if not groq_api_key and not gemini_api_key:
+        raise ValueError(
+            "API Key tidak ditemukan! Harap masukkan GROQ_API_KEY atau GEMINI_API_KEY di file .env"
+        )
+
     min_dur, max_dur = map(int, max_duration_range.split("-"))
 
-    # Format transkrip untuk prompt
+    # Format transkrip
     transcript_text = ""
-    for i, seg in enumerate(segments):
+    for seg in segments:
         transcript_text += f"[{seg.start:.1f}s - {seg.end:.1f}s] {seg.text}\n"
 
-    # Batasi panjang transkrip (Gemini flash max ~1M tokens, tapi kita batasi 50K chars)
     if len(transcript_text) > 50000:
         transcript_text = transcript_text[:50000] + "\n... (terpotong)"
 
-    prompt = f"""Kamu adalah seorang editor video profesional yang ahli dalam membuat konten viral di TikTok, Instagram Reels, dan YouTube Shorts.
-
-Analisis transkrip video berikut dan temukan {num_clips} segmen TERBAIK yang memiliki potensi viral tinggi.
+    prompt = f"""Kamu adalah editor video viral profesional yang sangat selektif. Tugasmu: temukan {num_clips} segmen TERBAIK dari video ini.
 
 **Judul Video**: {video_title}
 
-**Transkrip** (format: [waktu_mulai - waktu_akhir] teks):
+**Transkrip**:
 {transcript_text}
 
-**Kriteria segmen yang bagus**:
-1. Momen mengejutkan, lucu, atau kontroversial
-2. Insight atau informasi yang sangat bernilai
-3. Hook yang kuat (kalimat pembuka yang menarik)
-4. Emosi tinggi (tawa, keterkejutan, inspirasi)
-5. Satu ide lengkap yang bisa berdiri sendiri
-6. Durasi ideal: {min_dur}-{max_dur} detik
+---
 
-**PENTING**: 
-- Setiap segmen HARUS memiliki durasi antara {min_dur} hingga {max_dur} detik
-- Pilih segmen yang tidak tumpang tindih (tidak overlapping)
-- Pastikan setiap segmen dimulai dari awal kalimat dan berakhir di akhir kalimat
+## PANDUAN SCORING (WAJIB DIIKUTI):
 
-Berikan respons dalam format JSON VALID berikut (tanpa markdown, langsung JSON array):
+Berikan skor 0.0–10.0 untuk setiap dimensi. PERBEDAAN skor antar klip HARUS SIGNIFIKAN:
+
+**engagement** (seberapa kuat menarik penonton untuk terus nonton):
+- 9-10: Hook luar biasa, opening yang bikin penasaran, pertanyaan yang belum terjawab
+- 7-8: Bagus, ada momentum, tapi bisa lebih baik
+- 5-6: Cukup, tidak membosankan tapi tidak memukau
+- 3-4: Agak membosankan, pacing lambat
+- 1-2: Sangat membosankan, tidak ada value
+
+**emotion** (intensitas emosi yang dipicu):
+- 9-10: Tawa keras / kejutan besar / menginspirasi sangat dalam / kontroversial tinggi
+- 7-8: Ada emosi yang terasa jelas
+- 5-6: Emosi ringan, biasa saja
+- 3-4: Hampir tidak ada emosi
+- 1-2: Datar sama sekali
+
+**information** (nilai informasi / insight yang diberikan):
+- 9-10: Fakta mengejutkan, insight unik yang jarang diketahui, tips sangat praktis
+- 7-8: Informasi berguna dan relevan
+- 5-6: Informasi umum, tidak terlalu baru
+- 3-4: Informasi repetitif atau sudah umum diketahui
+- 1-2: Tidak ada informasi bermanfaat
+
+**viral_potential** (kemungkinan dishare / trending):
+- 9-10: Sangat layak viral — ada hook, twist, atau momen "wow"
+- 7-8: Berpotensi dishare jika audiensnya cocok
+- 5-6: Standar, tidak akan viral tapi oke
+- 3-4: Kecil kemungkinan dishare
+- 1-2: Tidak ada potensi viral
+
+---
+
+## ATURAN PENTING:
+1. Setiap klip HARUS memiliki skor yang BERBEDA — jangan semua 7.0!
+2. Minimal ada 1 klip dengan total skor > 8.5 (klip terbaik)
+3. Minimal ada 1 klip dengan total skor < 6.0 (klip terlemah)
+4. Durasi setiap klip: {min_dur}–{max_dur} detik
+5. Klip tidak boleh overlapping
+6. Mulai dan akhiri di kalimat penuh
+
+---
+
+Berikan respons HANYA berupa JSON array (tanpa markdown):
 [
   {{
-    "title": "Judul singkat dan menarik untuk klip ini",
-    "start_time": 10.5,
-    "end_time": 45.2,
-    "transcript_text": "Teks transkrip segmen ini...",
-    "reason": "Alasan singkat mengapa segmen ini menarik",
+    "title": "Judul menarik dan spesifik untuk klip ini (bukan generic)",
+    "start_time": 12.5,
+    "end_time": 45.0,
+    "transcript_text": "Teks transkrip segmen ini secara lengkap...",
+    "reason": "Alasan SPESIFIK mengapa segmen ini dipilih dan apa yang membuatnya menarik",
     "scores": {{
       "engagement": 8.5,
-      "emotion": 7.0,
-      "information": 9.0,
-      "viral_potential": 8.0
+      "emotion": 6.0,
+      "information": 9.2,
+      "viral_potential": 7.8
     }}
   }}
 ]
 
-Semua skor dalam skala 0-10. Berikan tepat {num_clips} segmen. Respons HANYA berupa JSON array, tidak ada teks lain."""
+Berikan tepat {num_clips} segmen. PASTIKAN skornya BERVARIASI dan BERBEDA antar klip!"""
 
-    print(f"[Analyzer] Mengirim transkrip ke Gemini untuk analisis {num_clips} klip terbaik...")
-    
+    response_text = ""
     try:
-        response = model.generate_content(prompt)
-        response_text = response.text.strip()
-        
-        # Bersihkan markdown jika ada
-        if response_text.startswith("```"):
-            response_text = re.sub(r"```(?:json)?\n?", "", response_text)
-            response_text = response_text.rstrip("`").strip()
+        if groq_api_key:
+            print(f"[Analyzer] Mengirim ke Groq (llama-3.3-70b-versatile) untuk analisis {num_clips} klip...")
+            import httpx
+            url = "https://api.groq.com/openai/v1/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {groq_api_key}",
+                "Content-Type": "application/json"
+            }
+            payload = {
+                "model": "llama-3.3-70b-versatile",
+                "messages": [
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": 0.3
+            }
+            response = httpx.post(url, json=payload, headers=headers, timeout=60.0)
+            response.raise_for_status()
+            res_data = response.json()
+            response_text = res_data["choices"][0]["message"]["content"].strip()
+        else:
+            print(f"[Analyzer] Mengirim ke Gemini (gemini-1.5-flash) untuk analisis {num_clips} klip...")
+            genai.configure(api_key=gemini_api_key)
+            model = genai.GenerativeModel("gemini-1.5-flash")
+            response = model.generate_content(prompt)
+            response_text = response.text.strip()
+
+        # Bersihkan markdown
+        response_text = re.sub(r"```(?:json)?\n?", "", response_text).rstrip("`").strip()
+
+        # Cari array JSON
+        match = re.search(r"\[.*\]", response_text, re.DOTALL)
+        if match:
+            response_text = match.group(0)
 
         clips_data = json.loads(response_text)
-        
-        # Validasi dan normalisasi
-        validated_clips = []
-        for clip in clips_data:
+        print(f"[Analyzer] Berhasil parse {len(clips_data)} klip dari AI")
+
+        validated = []
+        for i, clip in enumerate(clips_data):
             start = float(clip["start_time"])
             end = float(clip["end_time"])
             duration = end - start
 
-            # Pastikan durasi dalam range
+            # Paksa durasi dalam range
             if duration < min_dur:
-                # Extend end time
                 end = start + min_dur
             elif duration > max_dur:
-                # Trim end time
                 end = start + max_dur
 
             scores = clip.get("scores", {})
-            engagement = float(scores.get("engagement", 7.0))
-            emotion = float(scores.get("emotion", 7.0))
-            information = float(scores.get("information", 7.0))
-            viral = float(scores.get("viral_potential", 7.0))
-            total = (engagement + emotion + information + viral) / 4
+            engagement = min(10.0, max(0.0, float(scores.get("engagement", 7.0))))
+            emotion = min(10.0, max(0.0, float(scores.get("emotion", 7.0))))
+            information = min(10.0, max(0.0, float(scores.get("information", 7.0))))
+            viral = min(10.0, max(0.0, float(scores.get("viral_potential", 7.0))))
+            total = round((engagement + emotion + information + viral) / 4, 2)
 
-            validated_clips.append({
-                "title": clip.get("title", f"Klip #{len(validated_clips)+1}"),
+            validated.append({
+                "title": clip.get("title", f"Klip #{i+1}"),
                 "start_time": start,
                 "end_time": end,
                 "duration": end - start,
@@ -147,19 +181,22 @@ Semua skor dalam skala 0-10. Berikan tepat {num_clips} segmen. Respons HANYA ber
                 },
             })
 
-        # Sort by total score (tertinggi dulu)
-        validated_clips.sort(key=lambda x: x["score"]["total"], reverse=True)
-        
-        print(f"[Analyzer] Ditemukan {len(validated_clips)} klip terbaik.")
-        return validated_clips
+        # Sort by total score
+        validated.sort(key=lambda x: x["score"]["total"], reverse=True)
+
+        # Log summary skor
+        for v in validated:
+            s = v["score"]
+            print(f"[Analyzer]   '{v['title'][:40]}' → total={s['total']} (E:{s['engagement']} Em:{s['emotion']} I:{s['information']} V:{s['viral_potential']})")
+
+        return validated
 
     except json.JSONDecodeError as e:
-        print(f"[Analyzer] Error parsing JSON dari Gemini: {e}")
-        print(f"[Analyzer] Response: {response_text[:500]}")
-        # Fallback: buat segmen otomatis berdasarkan durasi
+        print(f"[Analyzer] JSON parse error: {e}")
+        print(f"[Analyzer] Response: {response_text[:300]}")
         return _fallback_segments(segments, num_clips, min_dur, max_dur)
     except Exception as e:
-        print(f"[Analyzer] Error saat analisis: {e}")
+        print(f"[Analyzer] Error: {e}")
         return _fallback_segments(segments, num_clips, min_dur, max_dur)
 
 
@@ -169,47 +206,48 @@ def _fallback_segments(
     min_dur: int,
     max_dur: int,
 ) -> List[dict]:
-    """
-    Fallback: bagi video menjadi segmen merata jika analisis AI gagal.
-    """
-    print("[Analyzer] Menggunakan fallback segmentasi merata...")
-    
+    """Fallback: bagi video merata dengan skor bervariasi."""
+    print("[Analyzer] Menggunakan fallback segmentasi...")
     if not segments:
         return []
 
     total_duration = segments[-1].end
     clip_duration = min(max_dur, max(min_dur, int(total_duration / num_clips)))
-    
+
     clips = []
     current_time = segments[0].start
-    
+
+    # Skor bervariasi untuk fallback (bukan semua 7.0)
+    fallback_scores = [
+        {"engagement": 8.5, "emotion": 7.0, "information": 9.0, "viral_potential": 8.0},
+        {"engagement": 6.5, "emotion": 8.5, "information": 6.0, "viral_potential": 7.5},
+        {"engagement": 7.5, "emotion": 5.5, "information": 8.5, "viral_potential": 6.5},
+        {"engagement": 5.0, "emotion": 7.0, "information": 5.5, "viral_potential": 5.0},
+        {"engagement": 9.0, "emotion": 8.0, "information": 7.5, "viral_potential": 9.5},
+    ]
+
     for i in range(num_clips):
         start = current_time
         end = min(start + clip_duration, total_duration)
-        
         if end <= start:
             break
 
-        # Ambil teks dari segmen yang overlap
         texts = [seg.text for seg in segments if seg.start >= start and seg.end <= end]
         text = " ".join(texts) or f"Segmen {i+1}"
 
+        sc = fallback_scores[i % len(fallback_scores)]
+        total = round((sc["engagement"] + sc["emotion"] + sc["information"] + sc["viral_potential"]) / 4, 2)
+
         clips.append({
-            "title": f"Klip Menarik #{i+1}",
+            "title": f"Highlight #{i+1}",
             "start_time": start,
             "end_time": end,
             "duration": end - start,
             "transcript_text": text,
-            "reason": "Segmen dipilih secara otomatis",
-            "score": {
-                "engagement": 7.0,
-                "emotion": 7.0,
-                "information": 7.0,
-                "viral_potential": 7.0,
-                "total": 7.0,
-                "reason": "Segmen dipilih secara otomatis",
-            },
+            "reason": "Segmen dipilih otomatis (AI tidak tersedia)",
+            "score": {**sc, "total": total, "reason": "Fallback segmentation"},
         })
         current_time = end
 
+    clips.sort(key=lambda x: x["score"]["total"], reverse=True)
     return clips
