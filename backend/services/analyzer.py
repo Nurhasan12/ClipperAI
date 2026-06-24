@@ -176,8 +176,8 @@ def analyze_transcript(
     for idx, seg in enumerate(segments):
         transcript_text += f"[{seg.start:.1f}s] {seg.text}\n"
 
-    if len(transcript_text) > 50000:
-        transcript_text = transcript_text[:50000] + "\n... (terpotong)"
+    if len(transcript_text) > 15000:
+        transcript_text = transcript_text[:15000] + "\n... (terpotong)"
 
     prompt = f"""Kamu adalah seorang editor video profesional yang sangat berpengalaman dalam membuat konten viral di TikTok, YouTube Shorts, dan Instagram Reels. Tugasmu: pilih {num_clips} segmen TERBAIK dari video ini yang paling berpotensi viral jika dijadikan short clip.
 
@@ -293,31 +293,71 @@ Respons HANYA berupa JSON array (tanpa markdown, tanpa komentar, tanpa teks lain
     response_text = ""
     try:
         if groq_api_key:
-            print(f"[Analyzer] Mengirim ke Groq (llama-3.3-70b-versatile) untuk analisis {num_clips} klip...")
-            import httpx
-            url = "https://api.groq.com/openai/v1/chat/completions"
-            headers = {
-                "Authorization": f"Bearer {groq_api_key}",
-                "Content-Type": "application/json"
-            }
-            payload = {
-                "model": "llama-3.3-70b-versatile",
-                "messages": [
-                    {"role": "user", "content": prompt}
-                ],
-                "temperature": 0.4,
-                "max_tokens": 4096,
-            }
-            response = httpx.post(url, json=payload, headers=headers, timeout=90.0)
-            response.raise_for_status()
-            res_data = response.json()
-            response_text = res_data["choices"][0]["message"]["content"].strip()
-        else:
-            print(f"[Analyzer] Mengirim ke Gemini (gemini-1.5-flash) untuk analisis {num_clips} klip...")
-            genai.configure(api_key=gemini_api_key)
-            model = genai.GenerativeModel("gemini-1.5-flash")
-            response = model.generate_content(prompt)
-            response_text = response.text.strip()
+            groq_models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+            groq_success = False
+            
+            for model_name in groq_models:
+                try:
+                    print(f"[Analyzer] Mengirim ke Groq ({model_name}) untuk analisis {num_clips} klip...")
+                    import httpx
+                    url = "https://api.groq.com/openai/v1/chat/completions"
+                    headers = {
+                        "Authorization": f"Bearer {groq_api_key}",
+                        "Content-Type": "application/json"
+                    }
+                    payload = {
+                        "model": model_name,
+                        "messages": [
+                            {"role": "user", "content": prompt}
+                        ],
+                        "temperature": 0.4,
+                        "max_tokens": 4096,
+                    }
+                    response = httpx.post(url, json=payload, headers=headers, timeout=90.0)
+                    response.raise_for_status()
+                    res_data = response.json()
+                    response_text = res_data["choices"][0]["message"]["content"].strip()
+                    groq_success = True
+                    print(f"[Analyzer] Sukses menggunakan model Groq: {model_name}")
+                    break
+                except Exception as model_err:
+                    print(f"[Analyzer] Model Groq {model_name} gagal: {model_err}")
+                    continue
+            
+            if not groq_success:
+                if gemini_api_key:
+                    print("[Analyzer] Semua model Groq gagal. Mencoba fallback ke Gemini...")
+                    groq_api_key = None
+                else:
+                    raise RuntimeError("Semua model Groq gagal dan Gemini API Key tidak terkonfigurasi.")
+
+        if not groq_api_key:
+            gemini_models = ["gemini-1.5-flash", "gemini-1.5-flash-latest", "gemini-1.5-pro", "gemini-pro"]
+            gemini_success = False
+            
+            for model_name in gemini_models:
+                try:
+                    print(f"[Analyzer] Mengirim ke Gemini ({model_name}) untuk analisis {num_clips} klip...")
+                    genai.configure(api_key=gemini_api_key)
+                    model = genai.GenerativeModel(model_name)
+                    response = model.generate_content(prompt)
+                    response_text = response.text.strip()
+                    gemini_success = True
+                    print(f"[Analyzer] Sukses menggunakan model Gemini: {model_name}")
+                    break
+                except Exception as model_err:
+                    print(f"[Analyzer] Model Gemini {model_name} gagal: {model_err}")
+                    continue
+            
+            if not gemini_success:
+                print("[Analyzer] Semua model Gemini gagal. Daftar model yang di-support oleh API Key Anda:")
+                try:
+                    for m in genai.list_models():
+                        if 'generateContent' in m.supported_generation_methods:
+                            print(f"  - {m.name}")
+                except Exception as list_err:
+                    print(f"  (Gagal mengambil daftar model: {list_err})")
+                raise RuntimeError("Semua model Gemini gagal dihubungi. Silakan cek API Key Anda.")
 
         # Bersihkan markdown
         response_text = re.sub(r"```(?:json)?\n?", "", response_text).rstrip("`").strip()

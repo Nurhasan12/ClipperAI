@@ -54,10 +54,10 @@ def _get_crop_size(video_width: int, video_height: int, target_w: int = 1080, ta
     return min(crop_w, video_width), min(crop_h, video_height)
 
 
-def _detect_active_speaker(frame, face_cascade, video_width: int, video_height: int) -> Optional[Tuple[int, int]]:
+def _detect_active_speaker(frame, face_cascade, profile_cascade, upperbody_cascade, video_width: int, video_height: int) -> Optional[Tuple[int, int]]:
     """
-    Deteksi "pembicara aktif" dari satu frame secara responsif dan cepat.
-    Menurunkan skala frame untuk mempercepat deteksi wajah secara signifikan.
+    Deteksi "pembicara aktif" (wajah/badan terbesar) dari satu frame secara responsif dan cepat.
+    Mendeteksi tubuh bagian atas (upper body), wajah depan, dan wajah samping (profile).
     """
     scale = 360.0 / video_height
     small_w = int(video_width * scale)
@@ -65,25 +65,78 @@ def _detect_active_speaker(frame, face_cascade, video_width: int, video_height: 
     small_frame = cv2.resize(frame, (small_w, small_h))
 
     gray = cv2.cvtColor(small_frame, cv2.COLOR_BGR2GRAY)
+    
+    # 1. Coba deteksi wajah depan
     faces = face_cascade.detectMultiScale(
         gray, scaleFactor=1.1, minNeighbors=4, minSize=(20, 20)
     )
-
+    
+    # 2. Coba deteksi wajah samping jika tidak ada wajah depan
+    profile_faces = []
     if len(faces) == 0:
+        profile_faces = profile_cascade.detectMultiScale(
+            gray, scaleFactor=1.1, minNeighbors=4, minSize=(20, 20)
+        )
+        
+    # 3. Coba deteksi tubuh bagian atas (upper body)
+    upper_bodies = []
+    try:
+        upper_bodies = upperbody_cascade.detectMultiScale(
+            gray, scaleFactor=1.1, minNeighbors=3, minSize=(40, 40)
+        )
+    except Exception:
+        pass
+
+    # Kumpulkan semua kandidat deteksi
+    candidates = []
+    for (x, y, w, h) in faces:
+        candidates.append(("face", x, y, w, h))
+    for (x, y, w, h) in profile_faces:
+        candidates.append(("profile", x, y, w, h))
+    for (x, y, w, h) in upper_bodies:
+        candidates.append(("upperbody", x, y, w, h))
+
+    if len(candidates) == 0:
         return None
 
-    if len(faces) == 1:
-        fx, fy, fw, fh = faces[0]
-        cx = int((fx + fw // 2) / scale)
-        cy = int((fy + fh // 2) / scale)
-        return (cx, cy)
+    # Pisahkan deteksi wajah dan tubuh
+    detected_faces = [c for c in candidates if c[0] in ("face", "profile")]
+    detected_bodies = [c for c in candidates if c[0] == "upperbody"]
+    
+    if detected_faces:
+        # Pilih wajah terbesar
+        largest_face = max(detected_faces, key=lambda c: c[3] * c[4])
+        _, fx, fy, fw, fh = largest_face
+        cx = fx + fw // 2
+        cy = fy + fh // 2
+        
+        # Jika ada tubuh bagian atas terdeteksi, seimbangkan posisi X agar orangnya benar-benar di tengah
+        if detected_bodies:
+            # Cari body terdekat secara horizontal
+            best_body = min(detected_bodies, key=lambda b: abs((b[1] + b[3]//2) - cx))
+            bx = best_body[1] + best_body[3] // 2
+            # Rata-rata X wajah dan X badan
+            cx = int((cx + bx) / 2)
+            # Turunkan sedikit posisi Y agar mencakup dada/badan lebih baik
+            by = best_body[2] + best_body[4] // 2
+            cy = int((cy * 0.7) + (by * 0.3))
+            
+        cx_scaled = int(cx / scale)
+        cy_scaled = int(cy / scale)
+        return (cx_scaled, cy_scaled)
+        
+    elif detected_bodies:
+        # Jika hanya tubuh bagian atas yang terdeteksi
+        largest_body = max(detected_bodies, key=lambda c: c[3] * c[4])
+        _, bx, by, bw, bh = largest_body
+        cx = bx + bw // 2
+        cy = by + bh // 3  # Ambil sepertiga atas tubuh untuk menyeimbangkan kepala dan bahu
+        
+        cx_scaled = int(cx / scale)
+        cy_scaled = int(cy / scale)
+        return (cx_scaled, cy_scaled)
 
-    # Banyak wajah: pilih yang terbesar (paling dekat kamera = aktif bicara)
-    largest = max(faces, key=lambda f: f[2] * f[3])
-    fx, fy, fw, fh = largest
-    cx = int((fx + fw // 2) / scale)
-    cy = int((fy + fh // 2) / scale)
-    return (cx, cy)
+    return None
 
 
 def get_speaker_keyframes(
@@ -103,14 +156,25 @@ def get_speaker_keyframes(
     face_cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     )
+    
+    # Load cascade tambahan dengan aman
+    profile_path = os.path.join(cv2.data.haarcascades, "haarcascade_profileface.xml")
+    profile_cascade = cv2.CascadeClassifier(profile_path) if os.path.exists(profile_path) else face_cascade
+    
+    upperbody_path = os.path.join(cv2.data.haarcascades, "haarcascade_upperbody.xml")
+    upperbody_cascade = cv2.CascadeClassifier(upperbody_path) if os.path.exists(upperbody_path) else face_cascade
 
     cap = cv2.VideoCapture(video_path)
     duration = end_time - start_time
     keyframes = []
 
-    # Default center (jika tidak ada wajah)
+    # Default center (jika belum ada wajah/badan yang terdeteksi)
     default_x = (video_width - crop_w) // 2
     default_y = max(0, (video_height - crop_h) // 3)  # Sedikit ke atas dari center
+
+    # Simpan koordinat terakhir yang valid untuk menstabilkan pergerakan kamera
+    last_crop_x = default_x
+    last_crop_y = default_y
 
     t = 0.0
     while t <= duration + 0.1:
@@ -121,16 +185,21 @@ def get_speaker_keyframes(
         if not ret:
             break
 
-        speaker_center = _detect_active_speaker(frame, face_cascade, video_width, video_height)
+        speaker_center = _detect_active_speaker(
+            frame, face_cascade, profile_cascade, upperbody_cascade, video_width, video_height
+        )
 
         if speaker_center:
             cx, cy = speaker_center
-            # Posisikan wajah di 1/3 atas frame
+            # Posisikan wajah/badan secara proporsional
             crop_x = max(0, min(cx - crop_w // 2, video_width - crop_w))
             crop_y = max(0, min(cy - crop_h // 3, video_height - crop_h))
+            last_crop_x = crop_x
+            last_crop_y = crop_y
         else:
-            crop_x = default_x
-            crop_y = default_y
+            # Gunakan posisi valid terakhir agar kamera tidak lompat ke tengah
+            crop_x = last_crop_x
+            crop_y = last_crop_y
 
         keyframes.append((round(t, 3), crop_x, crop_y))
         t += sample_interval
