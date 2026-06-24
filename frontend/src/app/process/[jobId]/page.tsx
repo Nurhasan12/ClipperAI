@@ -7,7 +7,7 @@ import { Scissors, Home, RefreshCw, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { toast } from "react-hot-toast";
 import ProgressTracker from "@/components/ProgressTracker";
-import { getJobStatus, type JobStatus } from "@/lib/api";
+import { getJobStatus, cleanupJob, type JobStatus } from "@/lib/api";
 
 export default function ProcessPage() {
   const params = useParams();
@@ -17,6 +17,18 @@ export default function ProcessPage() {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleGoHome = async (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    if (jobId) {
+      try {
+        cleanupJob(jobId).catch((err) => console.error("Gagal membersihkan job:", err));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    router.push("/");
+  };
 
   const fetchStatus = async () => {
     try {
@@ -71,8 +83,8 @@ export default function ProcessPage() {
     <main className="min-h-screen bg-animated flex flex-col">
       {/* Header */}
       <header className="px-6 py-5 flex items-center justify-between">
-        <Link
-          href="/"
+        <button
+          onClick={handleGoHome}
           className="flex items-center gap-2 text-white/70 hover:text-white transition-colors"
         >
           <div
@@ -84,15 +96,15 @@ export default function ProcessPage() {
           <span className="font-black text-lg">
             Clipper<span className="gradient-text">AI</span>
           </span>
-        </Link>
+        </button>
 
-        <Link
-          href="/"
+        <button
+          onClick={handleGoHome}
           className="flex items-center gap-1.5 text-sm text-white/40 hover:text-white/80 transition-colors"
         >
           <Home size={14} />
           Beranda
-        </Link>
+        </button>
       </header>
 
       {/* Main */}

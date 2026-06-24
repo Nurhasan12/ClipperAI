@@ -19,7 +19,7 @@ import Link from "next/link";
 import { toast } from "react-hot-toast";
 import ClipCard from "@/components/ClipCard";
 import TranscriptViewer from "@/components/TranscriptViewer";
-import { getJobStatus, type JobStatus, type ClipResult, formatDuration } from "@/lib/api";
+import { getJobStatus, cleanupJob, type JobStatus, type ClipResult, formatDuration } from "@/lib/api";
 
 type Tab = "clips" | "transcript";
 
@@ -32,6 +32,18 @@ export default function ResultsPage() {
   const [activeTab, setActiveTab] = useState<Tab>("clips");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGoHome = async (e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    if (jobId) {
+      try {
+        cleanupJob(jobId).catch((err) => console.error("Gagal membersihkan job:", err));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    router.push("/");
+  };
 
   useEffect(() => {
     if (!jobId) return;
@@ -117,10 +129,13 @@ export default function ResultsPage() {
               <RefreshCw size={14} />
               Coba Lagi
             </button>
-            <Link href="/" className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm btn-primary">
+            <button
+              onClick={handleGoHome}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm btn-primary"
+            >
               <Home size={14} />
               Beranda
-            </Link>
+            </button>
           </div>
         </div>
       </main>
@@ -132,8 +147,8 @@ export default function ResultsPage() {
       {/* Header */}
       <header className="sticky top-0 z-50 px-6 py-4 glass border-b border-white/[0.06]">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-          <Link
-            href="/"
+          <button
+            onClick={handleGoHome}
             className="flex items-center gap-2 text-white/70 hover:text-white transition-colors flex-shrink-0"
           >
             <div
@@ -145,7 +160,7 @@ export default function ResultsPage() {
             <span className="font-black text-lg hidden sm:block">
               Clipper<span className="gradient-text">AI</span>
             </span>
-          </Link>
+          </button>
 
           {/* Video Title */}
           {job.video_title && (
@@ -169,13 +184,13 @@ export default function ResultsPage() {
                 <span className="sm:hidden">Semua</span>
               </motion.button>
             )}
-            <Link
-              href="/"
+            <button
+              onClick={handleGoHome}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm text-white/50 hover:text-white btn-secondary"
             >
               <Home size={14} />
               <span className="hidden sm:inline">Baru</span>
-            </Link>
+            </button>
           </div>
         </div>
       </header>

@@ -70,8 +70,8 @@ export default function ClipCard({ clip, index, jobId }: ClipCardProps) {
     >
       <div className="flex flex-col lg:flex-row gap-0">
         {/* Video Preview (9:16) */}
-        <div className="lg:w-[180px] flex-shrink-0">
-          <div className="clip-preview lg:h-full min-h-[280px] bg-black/50 relative">
+        <div className="lg:w-[180px] flex-shrink-0 flex flex-col justify-center">
+          <div className="clip-preview w-full bg-black/50 relative">
             {clip.status === "done" ? (
               <video
                 src={previewUrl}

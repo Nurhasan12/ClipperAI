@@ -91,6 +91,11 @@ export async function getClips(jobId: string): Promise<{ clips: ClipResult[] }> 
   return res.data;
 }
 
+export async function cleanupJob(jobId: string): Promise<any> {
+  const res = await api.post(`/api/cleanup/${jobId}`);
+  return res.data;
+}
+
 export function getPreviewUrl(jobId: string, clipId: string): string {
   return `${API_BASE}/api/preview/${jobId}/${clipId}`;
 }

@@ -65,3 +65,12 @@ def set_job_done(job_id: str, clips: list, transcript: list):
 def list_jobs() -> list:
     """List semua jobs."""
     return list(_jobs.values())
+
+
+def delete_job(job_id: str) -> bool:
+    """Hapus data job dari in-memory store."""
+    if job_id in _jobs:
+        del _jobs[job_id]
+        return True
+    return False
+

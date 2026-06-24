@@ -11,7 +11,7 @@ import json
 
 from models.schemas import ProcessRequest, JobStatus, ClipResult, ClipScore
 from utils.job_manager import (
-    create_job, get_job, update_job, set_job_error, set_job_done
+    create_job, get_job, update_job, set_job_error, set_job_done, delete_job
 )
 from services.downloader import download_video
 from services.transcriber import transcribe_audio
@@ -190,6 +190,30 @@ async def get_thumbnail(job_id: str, clip_id: str):
         return FileResponse(path=thumbnail_path, media_type="image/jpeg")
 
     raise HTTPException(status_code=404, detail="Thumbnail tidak tersedia")
+
+
+@router.post("/cleanup/{job_id}")
+async def cleanup_job(job_id: str):
+    """
+    Hapus semua file output yang terkait dengan job_id (video, audio, klip).
+    Hapus juga data job dari in-memory manager agar tidak menuh-menuhin RAM/memori.
+    """
+    job_dir = os.path.join(OUTPUT_DIR, job_id)
+    if os.path.exists(job_dir):
+        try:
+            import shutil
+            shutil.rmtree(job_dir, ignore_errors=True)
+            print(f"[Cleanup] Folder output untuk job {job_id} berhasil dihapus.")
+        except Exception as e:
+            print(f"[Cleanup] Error saat menghapus folder output untuk job {job_id}: {e}")
+            raise HTTPException(status_code=500, detail=f"Gagal menghapus file: {e}")
+
+    # Hapus juga dari database/in-memory store
+    deleted = delete_job(job_id)
+    if not deleted:
+        print(f"[Cleanup] Job {job_id} tidak ditemukan di in-memory store.")
+
+    return {"status": "success", "message": f"Job {job_id} dan file terkait berhasil dihapus"}
 
 
 # ──────────────────────────────────────────────
