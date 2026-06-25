@@ -366,6 +366,25 @@ def _build_static_vf(
 
     return ",".join(filters)
 
+def _build_letterbox_vf(
+    scaled_w: int,
+    scaled_h: int,
+    pad_x: int,
+    pad_y: int,
+    target_w: int,
+    target_h: int,
+    subtitle_file: Optional[str],
+) -> str:
+    """Buat FFmpeg video filter untuk letterboxing video asli ke canvas target."""
+    filters = [
+        f"scale={scaled_w}:{scaled_h}:flags=lanczos",
+        f"pad={target_w}:{target_h}:{pad_x}:{pad_y}:black",
+    ]
+    if subtitle_file and os.path.exists(subtitle_file):
+        escaped = subtitle_file.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+        filters.append(f"ass='{escaped}'")
+    return ",".join(filters)
+
 
 def create_clip(
     video_path: str,
@@ -375,9 +394,10 @@ def create_clip(
     segments: List[TranscriptSegment],
     subtitle_style: str = "tiktok",
     subtitle_file: Optional[str] = None,
+    video_format: str = "9:16",
 ) -> str:
     """
-    Potong video, convert ke 9:16 dengan dynamic speaker tracking, burn subtitle.
+    Potong video, convert ke 9:16 (cropped/dynamic speaker tracking atau letterboxed), burn subtitle.
     """
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     duration = end_time - start_time
@@ -390,6 +410,27 @@ def create_clip(
     crop_w, crop_h = _get_crop_size(video_width, video_height, target_w, target_h)
     print(f"[Clipper] Video: {video_width}x{video_height}, crop: {crop_w}x{crop_h}")
 
+    # ── Hitung dimensi scaling untuk letterbox ────────────────────────────────
+    aspect_target = target_w / target_h  # 1080 / 1920
+    aspect_video = video_width / video_height
+
+    if aspect_video > aspect_target:
+        # Landscape atau square: scale width ke 1080, pad atas/bawah
+        scaled_w = target_w
+        scaled_h = int(round(target_w / aspect_video))
+        if scaled_h % 2 != 0:
+            scaled_h += 1
+        pad_x = 0
+        pad_y = (target_h - scaled_h) // 2
+    else:
+        # Taller dibanding 9:16: scale height ke 1920, pad kiri/right
+        scaled_h = target_h
+        scaled_w = int(round(target_h * aspect_video))
+        if scaled_w % 2 != 0:
+            scaled_w += 1
+        pad_x = (target_w - scaled_w) // 2
+        pad_y = 0
+
     # ── Generate subtitle ─────────────────────────────────────────────────────
     words = get_words_in_range_from_segments(segments, start_time, end_time)
     if subtitle_style != "none" and not subtitle_file and words:
@@ -397,29 +438,49 @@ def create_clip(
         clip_basename = os.path.splitext(os.path.basename(output_path))[0]
         subtitle_file = os.path.join(subtitle_dir, f"sub_{clip_basename}.ass")
         try:
-            generate_ass_subtitle(words, start_time, subtitle_file, style=subtitle_style)
-            print(f"[Clipper] Subtitle: {len(words)} kata")
+            custom_margin_v = None
+            if video_format == "original":
+                # Cari target font size
+                font_size = 90
+                if subtitle_style == "reels":
+                    font_size = 80
+                elif subtitle_style == "shorts":
+                    font_size = 95
+                
+                b_height = target_h - (pad_y + scaled_h)
+                if b_height > 100:
+                    custom_margin_v = max(10, b_height // 2 - font_size // 3)
+            
+            generate_ass_subtitle(
+                words, start_time, subtitle_file, style=subtitle_style, custom_margin_v=custom_margin_v
+            )
+            print(f"[Clipper] Subtitle: {len(words)} kata, custom_margin_v: {custom_margin_v}")
         except Exception as e:
             print(f"[Clipper] Warning subtitle: {e}")
             subtitle_file = None
 
-    # ── Dynamic speaker tracking ──────────────────────────────────────────────
+    # ── Video filter selection ────────────────────────────────────────────────
     vf_used = "dynamic"
-    try:
-        raw_keyframes = get_speaker_keyframes(
-            video_path, start_time, end_time,
-            crop_w, crop_h, video_width, video_height,
-            sample_interval=0.5,
-        )
-        # Stabilkan keyframe untuk mencegah goyang/jitter saat orang yang sama berbicara
-        stabilized_kf = _stabilize_keyframes(raw_keyframes, threshold_x=150)
-        # Haluskan gerakan kamera (window=0 agar kamera sat-set langsung tracking tanpa lagging di tengah)
-        smooth_kf = _smooth_keyframes(stabilized_kf, window=0)
-        vf = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, subtitle_file)
-    except Exception as e:
-        print(f"[Clipper] Warning speaker tracking: {e}, pakai static crop")
-        vf = _build_static_vf(None, target_w, target_h, subtitle_file)
-        vf_used = "static"
+    if video_format == "original":
+        vf_used = "letterbox"
+        vf = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, subtitle_file)
+    else:
+        # ── Dynamic speaker tracking ──────────────────────────────────────────────
+        try:
+            raw_keyframes = get_speaker_keyframes(
+                video_path, start_time, end_time,
+                crop_w, crop_h, video_width, video_height,
+                sample_interval=0.5,
+            )
+            # Stabilkan keyframe untuk mencegah goyang/jitter saat orang yang sama berbicara
+            stabilized_kf = _stabilize_keyframes(raw_keyframes, threshold_x=150)
+            # Haluskan gerakan kamera (window=0 agar kamera sat-set langsung tracking tanpa lagging di tengah)
+            smooth_kf = _smooth_keyframes(stabilized_kf, window=0)
+            vf = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, subtitle_file)
+        except Exception as e:
+            print(f"[Clipper] Warning speaker tracking: {e}, pakai static crop")
+            vf = _build_static_vf(None, target_w, target_h, subtitle_file)
+            vf_used = "static"
 
     # ── FFmpeg command ────────────────────────────────────────────────────────
     def run_ffmpeg(vf_filter: str, out_path: str, preset: str = "fast", crf: int = 18) -> bool:
@@ -442,15 +503,21 @@ def create_clip(
             print(f"[Clipper] FFmpeg error:\n{result.stderr[-1500:]}")
         return result.returncode == 0
 
-    # Attempt 1: dynamic tracking + subtitle
+    # Attempt 1: dynamic tracking/letterbox + subtitle
     if run_ffmpeg(vf, output_path):
         print(f"[Clipper] ✅ Berhasil ({vf_used})")
         return output_path
 
-    # Attempt 2: dynamic tracking tanpa subtitle
+    # Attempt 2: retry tanpa subtitle
     if subtitle_file:
         print("[Clipper] Retry tanpa subtitle...")
-        vf_nosub = vf.rsplit(",ass=", 1)[0] if ",ass=" in vf else vf
+        if video_format == "original":
+            vf_nosub = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, None)
+        else:
+            if vf_used == "dynamic":
+                vf_nosub = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, None)
+            else:
+                vf_nosub = _build_static_vf(None, target_w, target_h, None)
         if run_ffmpeg(vf_nosub, output_path):
             print("[Clipper] ✅ Berhasil tanpa subtitle")
             return output_path

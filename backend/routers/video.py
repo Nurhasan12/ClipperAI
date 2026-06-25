@@ -42,6 +42,8 @@ async def process_video(request: ProcessRequest, background_tasks: BackgroundTas
         num_clips=request.num_clips,
         max_duration=request.max_duration.value,
         subtitle_style=request.subtitle_style.value,
+        video_format=request.video_format.value,
+        content_type=request.content_type.value,
     )
 
     return {"job_id": job_id, "message": "Pipeline dimulai!"}
@@ -226,6 +228,8 @@ async def run_pipeline(
     num_clips: int,
     max_duration: str,
     subtitle_style: str,
+    video_format: str = "9:16",
+    content_type: str = "podcast",
 ):
     """Pipeline utama yang dijalankan di background."""
     job_dir = os.path.join(OUTPUT_DIR, job_id)
@@ -308,6 +312,7 @@ async def run_pipeline(
             download_result.title,
             num_clips,
             max_duration,
+            content_type,
         )
 
         update_job(
@@ -354,6 +359,7 @@ async def run_pipeline(
                     segments,
                     subtitle_style,
                     None,
+                    video_format,
                 )
 
                 # Extract thumbnail

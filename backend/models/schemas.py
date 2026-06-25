@@ -16,11 +16,24 @@ class ClipDuration(str, Enum):
     long = "60-90"
 
 
+class VideoFormat(str, Enum):
+    portrait = "9:16"
+    original = "original"
+
+
+class ContentType(str, Enum):
+    podcast = "podcast"
+    sports = "sports"
+    general = "general"
+
+
 class ProcessRequest(BaseModel):
     url: str
     num_clips: int = 5
     max_duration: ClipDuration = ClipDuration.medium
     subtitle_style: SubtitleStyle = SubtitleStyle.tiktok
+    video_format: VideoFormat = VideoFormat.portrait
+    content_type: ContentType = ContentType.podcast
     add_music: bool = False
 
 

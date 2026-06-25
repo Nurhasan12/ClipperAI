@@ -160,6 +160,7 @@ def analyze_transcript(
     video_title: str,
     num_clips: int = 5,
     max_duration_range: str = "30-60",
+    content_type: str = "podcast",
 ) -> List[dict]:
     groq_api_key = os.getenv("GROQ_API_KEY")
     gemini_api_key = os.getenv("GEMINI_API_KEY")
@@ -170,6 +171,7 @@ def analyze_transcript(
         )
 
     min_dur, max_dur = map(int, max_duration_range.split("-"))
+    num_candidates = num_clips + 4
 
     # Format transkrip dengan nomor segmen agar AI lebih mudah merujuk
     transcript_text = ""
@@ -179,16 +181,75 @@ def analyze_transcript(
     if len(transcript_text) > 15000:
         transcript_text = transcript_text[:15000] + "\n... (terpotong)"
 
-    prompt = f"""Kamu adalah seorang editor video profesional yang sangat berpengalaman dalam membuat konten viral di TikTok, YouTube Shorts, dan Instagram Reels. Tugasmu: pilih {num_clips} segmen TERBAIK dari video ini yang paling berpotensi viral jika dijadikan short clip.
+    if content_type == "sports":
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: OLAHRAGA / SEPAK BOLA)
 
-**Judul Video**: {video_title}
+### A. POLA KONTEN YANG TERBUKTI VIRAL & CARA MEMOTONG:
 
-**Transkrip** (format: [detik_mulai] teks):
-{transcript_text}
+**1. Gol & Selebrasinya (Wajib Utuh)**
+   - **Kriteria**: Setiap proses gol dari awal serangan, umpan kunci, atau solo run sampai bola masuk gawang dan diakhiri selebrasi meriah pemain/pelatih.
+   - **start_time**: Wajib diatur sekitar 5-10 detik sebelum gol terjadi (saat proses operan build-up atau serangan dimulai).
+   - **end_time**: Wajib setelah selebrasi gol selesai (saat komentator heboh meneriakkan gol dan sebelum siaran ulang berjalan terlalu lama).
 
----
+**2. Tendangan Bebas / Free Kick (Mulai dari Pelanggaran)**
+   - **Kriteria**: Momen tendangan bebas yang indah atau krusial.
+   - **start_time**: Harus dimulai tepat saat terjadi pelanggaran (foul/tackle) yang membuahkan tendangan bebas tersebut, sehingga penonton tahu alasan adanya free kick.
+   - **end_time**: Setelah tendangan dilakukan, bola masuk, dan selebrasi selesai.
 
-## FRAMEWORK MEMILIH KLIP VIRAL
+**3. Penyelamatan Krusial & Blunder Fatal**
+   - **Kriteria**: Penyelamatan luar biasa oleh kiper atau kesalahan fatal (blunder) pertahanan/kiper.
+   - **start_time**: Mulai sejak serangan lawan mendekati kotak penalti (build-up serangan).
+   - **end_time**: Setelah reaksi kecewa/heboh setelah aksi tersebut selesai.
+
+**4. Emosi Tinggi, Kartu Merah, & Kontroversi Wasit**
+   - **Kriteria**: Keributan antar pemain, kartu merah, atau protes keras kepada wasit.
+   - **start_time**: Tepat beberapa detik sebelum benturan fisik atau pelanggaran keras terjadi.
+   - **end_time**: Setelah kartu diberikan wasit dan emosi mereda.
+
+### B. REKOMENDASI DURASI:
+- Target durasi klip berkisar antara {min_dur}–{max_dur} detik. Hal ini cukup untuk menampilkan urutan lengkap: **Awal Pelanggaran/Build-up → Eksekusi/Aksi Puncak → Selebrasi/Reaksi Emosi**.
+- Jangan memotong di tengah-tengah selebrasi gol atau saat bola masih menggelinding aktif.
+
+### C. KATA KUNCI TRANSKRIP YANG WAJIB DICARI (PENTING):
+Teks transkrip dari Whisper untuk video sepak bola biasanya memiliki petunjuk suara/kata penting. Cari kata kunci berikut untuk menemukan momen:
+- **Momen Gol / Goal**: "gol", "goal", "skor", "menang", "bobol", "masuk", "gawang", "skor", "tembakan", "shooting", "shuts", "shoot", "jebol".
+- **Tendangan Bebas / Free Kick**: "free kick", "tendangan bebas", "pelanggaran", "foul", "dijatuhkan", "tackle", "kartu", "wasit", "pelanggar".
+- **Penyelamatan**: "selamatkan", "kiper", "tepis", "blok", "penyelamatan", "hebat", "dihalau".
+- **Komentator Heboh**: Teriakan berulang, kata-kata yang diucapkan dengan tanda seru, atau ekspresi terkejut komentator (seperti: "Ooo", "Ah", "Ya ampun", "Luar biasa", "Aduhai").
+
+### D. ATURAN PRIORITAS UTAMA (WAJIB DIIKUTI):
+1. **PRIORITASKAN GOL & FREE KICK**: Jika dalam transkrip ada kalimat atau komentator yang merujuk pada Gol (Goal) atau Tendangan Bebas (Free Kick), momen tersebut **WAJIB** dimasukkan ke dalam daftar klip terbaik. Jangan dilewati!
+2. **JANGAN DUPLIKAT**: Jika satu gol atau kejadian diulang beberapa kali dalam transkrip (karena komentator mengulang cerita atau tayangan ulang dibahas), cukup pilih satu klip terbaik untuk kejadian tersebut (biasanya momen langsung/live pertamanya). Jangan memilih kejadian yang sama dua kali!"""
+    elif content_type == "general":
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: UMUM / LAINNYA)
+
+### A. POLA KONTEN YANG TERBUKTI VIRAL:
+
+**1. Momen Lucu / Komedi**
+   Contoh: Lelucon spontan, kejadian lucu tak terduga, ekspresi konyol.
+   → Penonton tertawa dan langsung membagikannya ke teman.
+
+**2. Tips Cepat / Life Hack**
+   Contoh: Cara instan menyelesaikan masalah sehari-hari, rahasia produktivitas.
+   → Penonton menyimpan video untuk ditonton nanti.
+
+**3. Pernyataan Mengejutkan**
+   Contoh: Opini berani, klaim kontroversial, atau fakta unik yang berlawanan dengan anggapan umum.
+   → Memancing diskusi di kolom komentar.
+
+**4. Kejadian Tak Terduga (Unboxing/Review/Vlog)**
+   Contoh: Hasil akhir eksperimen yang gagal/berhasil, reaksi jujur saat mencoba sesuatu pertama kali.
+   → Penonton penasaran dengan akhir video.
+
+### B. CARA MENENTUKAN start_time:
+- Mulai tepat di mana topik/peristiwa menarik tersebut dimulai.
+- Gunakan kalimat hook pembuka yang langsung menarik perhatian.
+
+### C. CARA MENENTUKAN end_time:
+- Akhiri setelah poin utama tersampaikan secara utuh.
+- Target: {min_dur}–{max_dur} detik."""
+    else:
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: PODCAST / DISKUSI)
 
 ### A. POLA KONTEN YANG TERBUKTI VIRAL:
 
@@ -222,7 +283,18 @@ def analyze_transcript(
 - Lebih baik 5 detik lebih panjang dari target daripada memotong kalimat.
 - Pastikan ada "resolusi" atau penutup dari topik yang dibahas
 - Jangan potong saat pembicara sedang membangun argumen yang belum selesai
-- Target: {min_dur}–{max_dur} detik, sistem akan menyesuaikan ke batas alami bicara
+- Target: {min_dur}–{max_dur} detik, sistem akan menyesuaikan ke batas alami bicara"""
+
+    prompt = f"""Kamu adalah seorang editor video profesional yang sangat berpengalaman dalam membuat konten viral di TikTok, YouTube Shorts, dan Instagram Reels. Tugasmu: pilih {num_candidates} segmen TERBAIK dari video ini yang paling berpotensi viral jika dijadikan short clip.
+
+**Judul Video**: {video_title}
+
+**Transkrip** (format: [detik_mulai] teks):
+{transcript_text}
+
+---
+
+{framework_text}
 
 ### D. TANDA KONTEN TIDAK BAGUS (hindari):
 - Basa-basi atau intro panjang tanpa isi
@@ -265,7 +337,7 @@ def analyze_transcript(
 ---
 
 ## ATURAN WAJIB:
-1. Pilih {num_clips} segmen yang BENAR-BENAR berbeda topiknya — jangan pilih bagian yang mirip
+1. Pilih {num_candidates} segmen yang BENAR-BENAR berbeda topiknya — jangan pilih bagian yang mirip
 2. Skor HARUS bervariasi: minimal 1 klip total > 8.0 dan minimal 1 klip total < 6.0
 3. Klip TIDAK BOLEH overlapping
 4. Utamakan segmen yang MEMILIKI HOOK KUAT di detik-detik pertama
@@ -298,7 +370,7 @@ Respons HANYA berupa JSON array (tanpa markdown, tanpa komentar, tanpa teks lain
             
             for model_name in groq_models:
                 try:
-                    print(f"[Analyzer] Mengirim ke Groq ({model_name}) untuk analisis {num_clips} klip...")
+                    print(f"[Analyzer] Mengirim ke Groq ({model_name}) untuk analisis {num_candidates} klip...")
                     import httpx
                     url = "https://api.groq.com/openai/v1/chat/completions"
                     headers = {
@@ -337,7 +409,7 @@ Respons HANYA berupa JSON array (tanpa markdown, tanpa komentar, tanpa teks lain
             
             for model_name in gemini_models:
                 try:
-                    print(f"[Analyzer] Mengirim ke Gemini ({model_name}) untuk analisis {num_clips} klip...")
+                    print(f"[Analyzer] Mengirim ke Gemini ({model_name}) untuk analisis {num_candidates} klip...")
                     genai.configure(api_key=gemini_api_key)
                     model = genai.GenerativeModel(model_name)
                     response = model.generate_content(prompt)
@@ -420,6 +492,27 @@ Respons HANYA berupa JSON array (tanpa markdown, tanpa komentar, tanpa teks lain
 
         # Sort by total score
         validated.sort(key=lambda x: x["score"]["total"], reverse=True)
+
+        # Filter duplicates/overlaps
+        unique_clips = []
+        for clip in validated:
+            overlap = False
+            for accepted in unique_clips:
+                # Hitung irisan waktu antara kedua klip
+                intersection = min(clip["end_time"], accepted["end_time"]) - max(clip["start_time"], accepted["start_time"])
+                if intersection > 0:
+                    overlap_ratio_clip = intersection / clip["duration"]
+                    overlap_ratio_accepted = intersection / accepted["duration"]
+                    # Jika irisan > 30% dari salah satu klip atau irisan > 10 detik, abaikan sebagai duplikat
+                    if intersection > 10 or overlap_ratio_clip > 0.3 or overlap_ratio_accepted > 0.3:
+                        overlap = True
+                        print(f"[Analyzer] Mengabaikan klip '{clip['title']}' ({clip['start_time']:.1f}s-{clip['end_time']:.1f}s) karena overlap/duplikat dengan '{accepted['title']}' ({accepted['start_time']:.1f}s-{accepted['end_time']:.1f}s)")
+                        break
+            if not overlap:
+                unique_clips.append(clip)
+
+        # Ambil hanya sebanyak num_clips terbaik yang unik
+        validated = unique_clips[:num_clips]
 
         # Log summary
         for v in validated:

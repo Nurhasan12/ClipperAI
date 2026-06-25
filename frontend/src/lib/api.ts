@@ -13,6 +13,8 @@ export interface ProcessRequest {
   max_duration: "15-30" | "30-60" | "60-90";
   subtitle_style: "tiktok" | "reels" | "shorts" | "none";
   add_music: boolean;
+  video_format: "9:16" | "original";
+  content_type: "podcast" | "sports" | "general";
 }
 
 export interface WordTimestamp {

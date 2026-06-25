@@ -27,6 +27,8 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
     max_duration: "30-60",
     subtitle_style: "tiktok",
     add_music: false,
+    video_format: "9:16",
+    content_type: "podcast",
   });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -273,28 +275,113 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                   </div>
                 </div>
 
-                {/* Musik */}
-                {/* <div className="space-y-2 col-span-2 sm:col-span-1">
+                {/* Tipe Konten */}
+                <div className="space-y-2 col-span-3 mt-4 pt-4 border-t border-white/[0.06]">
                   <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
-                    Background Musik
+                    Tipe Konten Video
                   </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSettings({ ...settings, add_music: !settings.add_music })
-                    }
-                    className="w-full py-2 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2"
-                    style={{
-                      background: settings.add_music
-                        ? "linear-gradient(135deg, #7c3aed, #2563eb)"
-                        : "rgba(255,255,255,0.06)",
-                      color: settings.add_music ? "white" : "rgba(255,255,255,0.5)",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                    }}
-                  >
-                    {settings.add_music ? "🎵 Aktif" : "🔇 Non-aktif"}
-                  </button>
-                </div> */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({ ...settings, content_type: "podcast" })
+                      }
+                      className="py-3 px-4 rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          settings.content_type === "podcast"
+                            ? "linear-gradient(135deg, #7c3aed, #2563eb)"
+                            : "rgba(255,255,255,0.06)",
+                        color: settings.content_type === "podcast" ? "white" : "rgba(255,255,255,0.5)",
+                        border: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <span className="font-bold text-sm">Podcast / Diskusi</span>
+                      <span className="text-[10px] text-white/40 text-center">Fokus ke kutipan & argumen menarik</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({ ...settings, content_type: "sports" })
+                      }
+                      className="py-3 px-4 rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          settings.content_type === "sports"
+                            ? "linear-gradient(135deg, #7c3aed, #2563eb)"
+                            : "rgba(255,255,255,0.06)",
+                        color: settings.content_type === "sports" ? "white" : "rgba(255,255,255,0.5)",
+                        border: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <span className="font-bold text-sm">Sepak Bola / Olahraga</span>
+                      <span className="text-[10px] text-white/40 text-center">Fokus ke gol, blunder & momen ikonik</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({ ...settings, content_type: "general" })
+                      }
+                      className="py-3 px-4 rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          settings.content_type === "general"
+                            ? "linear-gradient(135deg, #7c3aed, #2563eb)"
+                            : "rgba(255,255,255,0.06)",
+                        color: settings.content_type === "general" ? "white" : "rgba(255,255,255,0.5)",
+                        border: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <span className="font-bold text-sm">Umum / Lainnya</span>
+                      <span className="text-[10px] text-white/40 text-center">Fokus ke kelucuan, tips & viral umum</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Format Video */}
+                <div className="space-y-2 col-span-3 mt-4 pt-4 border-t border-white/[0.06]">
+                  <label className="text-xs font-medium text-white/60 uppercase tracking-wider">
+                    Format Video
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({ ...settings, video_format: "9:16" })
+                      }
+                      className="py-3 px-4 rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          settings.video_format === "9:16"
+                            ? "linear-gradient(135deg, #7c3aed, #2563eb)"
+                            : "rgba(255,255,255,0.06)",
+                        color: settings.video_format === "9:16" ? "white" : "rgba(255,255,255,0.5)",
+                        border: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <span className="font-bold text-sm">Portrait 9:16 (Auto Crop)</span>
+                      <span className="text-[10px] text-white/40 text-center">Deteksi & ikuti wajah pembicara aktif</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSettings({ ...settings, video_format: "original" })
+                      }
+                      className="py-3 px-4 rounded-xl text-xs font-medium transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+                      style={{
+                        background:
+                          settings.video_format === "original"
+                            ? "linear-gradient(135deg, #7c3aed, #2563eb)"
+                            : "rgba(255,255,255,0.06)",
+                        color: settings.video_format === "original" ? "white" : "rgba(255,255,255,0.5)",
+                        border: "1px solid rgba(255,255,255,0.08)",
+                      }}
+                    >
+                      <span className="font-bold text-sm">Default (Original + Letterbox)</span>
+                      <span className="text-[10px] text-white/40 text-center">Video asli utuh dengan subtitle di bawah hitam</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </motion.div>
           )}

@@ -13,6 +13,7 @@ def generate_ass_subtitle(
     clip_start: float,
     output_path: str,
     style: str = "tiktok",
+    custom_margin_v: Optional[int] = None,
 ) -> str:
     """
     Generate file ASS subtitle dengan efek highlight kata per kata.
@@ -22,6 +23,7 @@ def generate_ass_subtitle(
         clip_start: Waktu mulai klip (untuk offset timestamps)
         output_path: Path output file .ass
         style: Gaya subtitle ('tiktok', 'reels', 'shorts')
+        custom_margin_v: Custom margin vertical untuk subtitle
         
     Returns:
         Path ke file ASS yang dibuat
@@ -61,6 +63,7 @@ def generate_ass_subtitle(
     }
 
     s = styles.get(style, styles["tiktok"])
+    margin_v = custom_margin_v if custom_margin_v is not None else s["margin_v"]
 
     # Header ASS
     header = f"""[Script Info]
@@ -72,8 +75,8 @@ Timer: 100.0000
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{s['fontname']},{s['fontsize']},{s['primary_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{s['margin_v']},1
-Style: Highlight,{s['fontname']},{s['fontsize']},{s['highlight_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{s['margin_v']},1
+Style: Default,{s['fontname']},{s['fontsize']},{s['primary_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{margin_v},1
+Style: Highlight,{s['fontname']},{s['fontsize']},{s['highlight_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
