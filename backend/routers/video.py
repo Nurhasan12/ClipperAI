@@ -360,6 +360,7 @@ async def run_pipeline(
                     subtitle_style,
                     None,
                     video_format,
+                    content_type,
                 )
 
                 # Extract thumbnail

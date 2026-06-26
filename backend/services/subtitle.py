@@ -31,33 +31,39 @@ def generate_ass_subtitle(
     # Style configurations (ditingkatkan untuk resolusi 1080x1920)
     styles = {
         "tiktok": {
-            "fontname": "Arial Black",
+            "fontname": "Montserrat Bold",
             "fontsize": 90,
-            "primary_color": "&H00FFFFFF",  # Putih
-            "highlight_color": "&H0000FFFF",  # Kuning (BGR)
-            "outline_color": "&H00000000",  # Hitam
-            "shadow_color": "&H80000000",
+            "primary_color": "&H00FFFFFF",      # Putih (Opaque)
+            "highlight_color": "&H0066E0FF",    # Kuning Pastel (#FFE066 -> BGR: 66E0FF)
+            "outline_color": "&H7F000000",      # Hitam tipis (50% opacity)
+            "shadow_color": "&H7F000000",       # Hitam tipis (50% opacity)
             "bold": 1,
-            "margin_v": 350,
+            "outline_width": 1.5,
+            "shadow_width": 1.0,
+            "margin_v": 350,                    # Batas bawah layar
         },
         "reels": {
-            "fontname": "Arial",
+            "fontname": "Helvetica Neue",
             "fontsize": 80,
-            "primary_color": "&H00FFFFFF",
-            "highlight_color": "&H000080FF",  # Oranye
-            "outline_color": "&H00000000",
-            "shadow_color": "&H80000000",
+            "primary_color": "&H00FFFFFF",      # Putih
+            "highlight_color": "&H00B2E98A",    # Hijau Neon Soft (#8AE9B2 -> BGR: B2E98A)
+            "outline_color": "&H7F000000",      # Hitam tipis
+            "shadow_color": "&H7F000000",
             "bold": 1,
+            "outline_width": 1.5,
+            "shadow_width": 1.0,
             "margin_v": 380,
         },
         "shorts": {
             "fontname": "Arial Rounded MT Bold",
             "fontsize": 95,
-            "primary_color": "&H00FFFF00",  # Kuning
-            "highlight_color": "&H0000FF00",  # Hijau lime
-            "outline_color": "&H00000000",
-            "shadow_color": "&H80000000",
-            "bold": -1,
+            "primary_color": "&H00FFFFFF",      # Putih
+            "highlight_color": "&H0066E0FF",    # Kuning Pastel
+            "outline_color": "&H7F000000",      # Hitam tipis
+            "shadow_color": "&H7F000000",
+            "bold": 1,
+            "outline_width": 1.5,
+            "shadow_width": 1.0,
             "margin_v": 320,
         },
     }
@@ -75,8 +81,8 @@ Timer: 100.0000
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{s['fontname']},{s['fontsize']},{s['primary_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{margin_v},1
-Style: Highlight,{s['fontname']},{s['fontsize']},{s['highlight_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,3,2,2,10,10,{margin_v},1
+Style: Default,{s['fontname']},{s['fontsize']},{s['primary_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,{s['outline_width']},{s['shadow_width']},2,10,10,{margin_v},1
+Style: Highlight,{s['fontname']},{s['fontsize']},{s['highlight_color']},&H000000FF,{s['outline_color']},{s['shadow_color']},{s['bold']},0,0,0,100,100,0,0,1,{s['outline_width']},{s['shadow_width']},2,10,10,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -84,7 +90,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
     events = []
 
-    # Kelompokkan kata dalam baris (max ~6 kata per baris atau ~4 detik)
+    # Kelompokkan kata dalam baris (max ~4 kata per baris atau ~3.5 detik)
     if not words:
         return output_path
 
@@ -102,14 +108,18 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for i, word in enumerate(group):
             word_start = word.start - clip_start
             word_end = word.end - clip_start
+            word_dur = max(0.1, word_end - word_start)
+            
+            # Durasi animasi pop-in: 100ms atau 50% dari durasi kata (tergantung mana yang lebih cepat)
+            pop_dur_ms = min(100, int(word_dur * 500))
 
             # Bangun teks dengan highlighting (ubah teks ke UPPERCASE agar premium tiktok-style)
             parts = []
             for j, w in enumerate(group):
                 word_txt = w.word.upper()
                 if j == i:
-                    # Kata yang sedang aktif
-                    parts.append(f"{{\\rHighlight}}{word_txt}{{\\rDefault}}")
+                    # Kata yang sedang aktif diberi efek pop-in responsif (zoom cepat ke 108% lalu kembali ke 100%)
+                    parts.append(f"{{\\rHighlight\\fscx108\\fscy108\\t(0,{pop_dur_ms},\\fscx100\\fscy100)}}{word_txt}{{\\rDefault}}")
                 else:
                     parts.append(word_txt)
 

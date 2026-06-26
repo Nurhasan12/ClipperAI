@@ -139,6 +139,45 @@ def _detect_active_speaker(frame, face_cascade, profile_cascade, upperbody_casca
     return None
 
 
+def _detect_motion_center(prev_gray, gray) -> Optional[Tuple[int, int]]:
+    """Deteksi koordinat pusat gerakan (motion) antara dua frame grayscale."""
+    if prev_gray is None or gray is None:
+        return None
+    
+    # Hitung absolute difference
+    frame_diff = cv2.absdiff(prev_gray, gray)
+    _, thresh = cv2.threshold(frame_diff, 15, 255, cv2.THRESH_BINARY)
+    
+    # Dilate agar contour-contour kecil menyatu
+    kernel = np.ones((5, 5), np.uint8)
+    thresh = cv2.dilate(thresh, kernel, iterations=1)
+    
+    # Cari contour gerakan
+    contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+        
+    # Rata-rata terbobot lokasi pergerakan berdasarkan luas contour
+    total_x = 0.0
+    total_y = 0.0
+    total_area = 0.0
+    
+    for c in contours:
+        area = cv2.contourArea(c)
+        if area > 100:  # Abaikan noise gerakan sangat kecil
+            M = cv2.moments(c)
+            if M["m00"] > 0:
+                cx = int(M["m10"] / M["m00"])
+                cy = int(M["m01"] / M["m00"])
+                total_x += cx * area
+                total_y += cy * area
+                total_area += area
+                
+    if total_area > 0:
+        return int(total_x / total_area), int(total_y / total_area)
+    return None
+
+
 def get_speaker_keyframes(
     video_path: str,
     start_time: float,
@@ -148,9 +187,10 @@ def get_speaker_keyframes(
     video_width: int,
     video_height: int,
     sample_interval: float = 2.5,
+    content_type: str = "podcast",
 ) -> List[Tuple[float, int, int]]:
     """
-    Sample video setiap beberapa detik dan deteksi posisi pembicara aktif.
+    Sample video setiap beberapa detik dan deteksi posisi pembicara aktif atau pergerakan aksi (sports).
     Returns list of (clip_time, crop_x, crop_y) — posisi crop di setiap keyframe.
     """
     face_cascade = cv2.CascadeClassifier(
@@ -168,7 +208,7 @@ def get_speaker_keyframes(
     duration = end_time - start_time
     keyframes = []
 
-    # Default center (jika belum ada wajah/badan yang terdeteksi)
+    # Default center (jika belum ada wajah/badan/gerakan yang terdeteksi)
     default_x = (video_width - crop_w) // 2
     default_y = max(0, (video_height - crop_h) // 3)  # Sedikit ke atas dari center
 
@@ -177,6 +217,9 @@ def get_speaker_keyframes(
     last_crop_y = default_y
 
     t = 0.0
+    prev_gray = None
+    scale = 360.0 / video_height if video_height > 0 else 1.0
+
     while t <= duration + 0.1:
         abs_time = start_time + t
         cap.set(cv2.CAP_PROP_POS_MSEC, abs_time * 1000)
@@ -185,13 +228,40 @@ def get_speaker_keyframes(
         if not ret:
             break
 
+        # 1. Coba deteksi pembicara aktif (wajah / badan)
         speaker_center = _detect_active_speaker(
             frame, face_cascade, profile_cascade, upperbody_cascade, video_width, video_height
         )
 
-        if speaker_center:
-            cx, cy = speaker_center
-            # Posisikan wajah/badan secara proporsional
+        # 2. Coba deteksi pusat gerakan jika tipe olahraga atau fallback untuk tipe film/umum
+        motion_center = None
+        small_w = int(video_width * scale)
+        small_h = 360
+        if small_w > 0 and small_h > 0:
+            small_frame = cv2.resize(frame, (small_w, small_h))
+            gray = cv2.cvtColor(small_frame, cv2.COLOR_BGR2GRAY)
+            
+            # Cari motion center jika sports, atau sebagai fallback untuk non-sports ketika speaker tidak terdeteksi
+            if content_type == "sports" or (speaker_center is None and content_type == "general"):
+                motion_center_small = _detect_motion_center(prev_gray, gray)
+                if motion_center_small:
+                    mx, my = motion_center_small
+                    motion_center = (int(mx / scale), int(my / scale))
+            
+            prev_gray = gray.copy()
+
+        # Tentukan posisi target center berdasarkan kategori video
+        target_center = None
+        if content_type == "sports":
+            # Olahraga memprioritaskan pergerakan (bola/pemain utama) daripada wajah
+            target_center = motion_center or speaker_center
+        else:
+            # Podcast / Film memprioritaskan wajah pembicara aktif
+            target_center = speaker_center or motion_center
+
+        if target_center:
+            cx, cy = target_center
+            # Posisikan wajah/badan/gerakan secara proporsional
             crop_x = max(0, min(cx - crop_w // 2, video_width - crop_w))
             crop_y = max(0, min(cy - crop_h // 3, video_height - crop_h))
             last_crop_x = crop_x
@@ -209,7 +279,7 @@ def get_speaker_keyframes(
     if not keyframes:
         keyframes = [(0.0, default_x, default_y)]
 
-    print(f"[Clipper] Speaker tracking: {len(keyframes)} keyframe terdeteksi")
+    print(f"[Clipper] Frame tracking: {len(keyframes)} keyframe terdeteksi (tipe: {content_type})")
     for kf in keyframes:
         print(f"[Clipper]   t={kf[0]:.1f}s → crop_x={kf[1]}, crop_y={kf[2]}")
 
@@ -320,6 +390,7 @@ def _build_dynamic_vf(
     target_w: int,
     target_h: int,
     subtitle_file: Optional[str],
+    enhance_quality: bool = False,
 ) -> str:
     """
     Buat FFmpeg video filter dengan dynamic speaker tracking.
@@ -335,6 +406,11 @@ def _build_dynamic_vf(
         f"scale={target_w}:{target_h}:flags=lanczos",
     ]
 
+    if enhance_quality:
+        # Peningkatan kontras & sharpness secara halus
+        filters.append("eq=contrast=1.03:brightness=0.01")
+        filters.append("unsharp=3:3:0.4:3:3:0.0")
+
     if subtitle_file and os.path.exists(subtitle_file):
         escaped = subtitle_file.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
         filters.append(f"ass='{escaped}'")
@@ -347,6 +423,7 @@ def _build_static_vf(
     target_w: int,
     target_h: int,
     subtitle_file: Optional[str],
+    enhance_quality: bool = False,
 ) -> str:
     """Fallback: static crop tanpa dynamic tracking."""
     filters = []
@@ -360,11 +437,16 @@ def _build_static_vf(
         filters.append(f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos")
         filters.append(f"crop={target_w}:{target_h}")
 
+    if enhance_quality:
+        filters.append("eq=contrast=1.03:brightness=0.01")
+        filters.append("unsharp=3:3:0.4:3:3:0.0")
+
     if subtitle_file and os.path.exists(subtitle_file):
         escaped = subtitle_file.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
         filters.append(f"ass='{escaped}'")
 
     return ",".join(filters)
+
 
 def _build_letterbox_vf(
     scaled_w: int,
@@ -374,12 +456,18 @@ def _build_letterbox_vf(
     target_w: int,
     target_h: int,
     subtitle_file: Optional[str],
+    enhance_quality: bool = False,
 ) -> str:
     """Buat FFmpeg video filter untuk letterboxing video asli ke canvas target."""
     filters = [
         f"scale={scaled_w}:{scaled_h}:flags=lanczos",
         f"pad={target_w}:{target_h}:{pad_x}:{pad_y}:black",
     ]
+
+    if enhance_quality:
+        filters.append("eq=contrast=1.03:brightness=0.01")
+        filters.append("unsharp=3:3:0.4:3:3:0.0")
+
     if subtitle_file and os.path.exists(subtitle_file):
         escaped = subtitle_file.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
         filters.append(f"ass='{escaped}'")
@@ -395,6 +483,7 @@ def create_clip(
     subtitle_style: str = "tiktok",
     subtitle_file: Optional[str] = None,
     video_format: str = "9:16",
+    content_type: str = "podcast",
 ) -> str:
     """
     Potong video, convert ke 9:16 (cropped/dynamic speaker tracking atau letterboxed), burn subtitle.
@@ -409,6 +498,11 @@ def create_clip(
     video_width, video_height = _get_video_dimensions(video_path)
     crop_w, crop_h = _get_crop_size(video_width, video_height, target_w, target_h)
     print(f"[Clipper] Video: {video_width}x{video_height}, crop: {crop_w}x{crop_h}")
+
+    # Tentukan apakah video kualitas rendah (di bawah 1080p) untuk peningkatan visual
+    enhance_quality = (video_height < 1080 or video_width < 1920)
+    if enhance_quality:
+        print("[Clipper] Input video di bawah 1080p, mengaktifkan auto-enhancement kontras & sharpness.")
 
     # ── Hitung dimensi scaling untuk letterbox ────────────────────────────────
     aspect_target = target_w / target_h  # 1080 / 1920
@@ -463,7 +557,7 @@ def create_clip(
     vf_used = "dynamic"
     if video_format == "original":
         vf_used = "letterbox"
-        vf = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, subtitle_file)
+        vf = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, subtitle_file, enhance_quality)
     else:
         # ── Dynamic speaker tracking ──────────────────────────────────────────────
         try:
@@ -471,15 +565,16 @@ def create_clip(
                 video_path, start_time, end_time,
                 crop_w, crop_h, video_width, video_height,
                 sample_interval=0.5,
+                content_type=content_type,
             )
             # Stabilkan keyframe untuk mencegah goyang/jitter saat orang yang sama berbicara
             stabilized_kf = _stabilize_keyframes(raw_keyframes, threshold_x=150)
             # Haluskan gerakan kamera (window=0 agar kamera sat-set langsung tracking tanpa lagging di tengah)
             smooth_kf = _smooth_keyframes(stabilized_kf, window=0)
-            vf = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, subtitle_file)
+            vf = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, subtitle_file, enhance_quality)
         except Exception as e:
             print(f"[Clipper] Warning speaker tracking: {e}, pakai static crop")
-            vf = _build_static_vf(None, target_w, target_h, subtitle_file)
+            vf = _build_static_vf(None, target_w, target_h, subtitle_file, enhance_quality)
             vf_used = "static"
 
     # ── FFmpeg command ────────────────────────────────────────────────────────
@@ -512,12 +607,12 @@ def create_clip(
     if subtitle_file:
         print("[Clipper] Retry tanpa subtitle...")
         if video_format == "original":
-            vf_nosub = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, None)
+            vf_nosub = _build_letterbox_vf(scaled_w, scaled_h, pad_x, pad_y, target_w, target_h, None, enhance_quality)
         else:
             if vf_used == "dynamic":
-                vf_nosub = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, None)
+                vf_nosub = _build_dynamic_vf(smooth_kf, crop_w, crop_h, target_w, target_h, None, enhance_quality)
             else:
-                vf_nosub = _build_static_vf(None, target_w, target_h, None)
+                vf_nosub = _build_static_vf(None, target_w, target_h, None, enhance_quality)
         if run_ffmpeg(vf_nosub, output_path):
             print("[Clipper] ✅ Berhasil tanpa subtitle")
             return output_path
@@ -525,6 +620,8 @@ def create_clip(
     # Attempt 3: simple scale+crop (paling aman)
     print("[Clipper] Retry dengan simple scale+crop...")
     simple_vf = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase:flags=lanczos,crop={target_w}:{target_h}"
+    if enhance_quality:
+        simple_vf += ",eq=contrast=1.03:brightness=0.01,unsharp=3:3:0.4:3:3:0.0"
     if run_ffmpeg(simple_vf, output_path, preset="veryfast", crf=22):
         print("[Clipper] ✅ Berhasil simple mode")
         return output_path

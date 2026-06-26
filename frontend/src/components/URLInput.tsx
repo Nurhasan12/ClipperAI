@@ -296,8 +296,8 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                         border: "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
-                      <span className="font-bold text-sm">Podcast / Diskusi</span>
-                      <span className="text-[10px] text-white/40 text-center">Fokus ke kutipan & argumen menarik</span>
+                      <span className="font-bold text-sm">Podcast / Talkshow</span>
+                      <span className="text-[10px] text-white/40 text-center">Cerita menarik, sedih, emosi, motivasi, perjuangan, pengalaman</span>
                     </button>
                     <button
                       type="button"
@@ -314,8 +314,8 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                         border: "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
-                      <span className="font-bold text-sm">Sepak Bola / Olahraga</span>
-                      <span className="text-[10px] text-white/40 text-center">Fokus ke gol, blunder & momen ikonik</span>
+                      <span className="font-bold text-sm">Olahraga / Pertandingan</span>
+                      <span className="text-[10px] text-white/40 text-center">Gameplay bagus, freekick cantik, tendangan gol indah</span>
                     </button>
                     <button
                       type="button"
@@ -332,8 +332,8 @@ export default function URLInput({ onSubmit, isLoading = false }: URLInputProps)
                         border: "1px solid rgba(255,255,255,0.08)",
                       }}
                     >
-                      <span className="font-bold text-sm">Umum / Lainnya</span>
-                      <span className="text-[10px] text-white/40 text-center">Fokus ke kelucuan, tips & viral umum</span>
+                      <span className="font-bold text-sm">Film / Drama</span>
+                      <span className="text-[10px] text-white/40 text-center">Fokus ke tensi dialog tinggi, plot twist, & aksi intens</span>
                     </button>
                   </div>
                 </div>

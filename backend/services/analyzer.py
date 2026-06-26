@@ -182,108 +182,91 @@ def analyze_transcript(
         transcript_text = transcript_text[:15000] + "\n... (terpotong)"
 
     if content_type == "sports":
-        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: OLAHRAGA / SEPAK BOLA)
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: OLAHRAGA / PERTANDINGAN / SEPAK BOLA)
 
 ### A. POLA KONTEN YANG TERBUKTI VIRAL & CARA MEMOTONG:
+Prioritaskan gameplay bagus, freekick cantik, tendangan goal indah, blunder fatal, skill individu tak terduga, pelanggaran keras, kartu merah, atau reaksi emosional pelatih/pemain.
 
-**1. Gol & Selebrasinya (Wajib Utuh)**
-   - **Kriteria**: Setiap proses gol dari awal serangan, umpan kunci, atau solo run sampai bola masuk gawang dan diakhiri selebrasi meriah pemain/pelatih.
-   - **start_time**: Wajib diatur sekitar 5-10 detik sebelum gol terjadi (saat proses operan build-up atau serangan dimulai).
-   - **end_time**: Wajib setelah selebrasi gol selesai (saat komentator heboh meneriakkan gol dan sebelum siaran ulang berjalan terlalu lama).
+**1. Penentuan HOOK di Awal Klip (3-5 DETIK PERTAMA):**
+   - **Wajib Hook Instan**: Cari momen puncak (climax) dan atur `start_time` tepat **3 detik** sebelum momen klimaks tersebut terjadi (misal: 3 detik sebelum kata "gol" diteriakkan, 3 detik sebelum kata "pelanggaran" diucapkan, atau 3 detik sebelum kiper menepis bola).
+   - **Tujuan**: Penonton langsung disajikan aksi dengan intensitas tinggi dalam 3-5 detik pertama. DILARANG memulai dengan tayangan ulang lambat (slow replay) atau build-up yang terlalu panjang dan membosankan.
 
-**2. Tendangan Bebas / Free Kick (Mulai dari Pelanggaran)**
-   - **Kriteria**: Momen tendangan bebas yang indah atau krusial.
-   - **start_time**: Harus dimulai tepat saat terjadi pelanggaran (foul/tackle) yang membuahkan tendangan bebas tersebut, sehingga penonton tahu alasan adanya free kick.
-   - **end_time**: Setelah tendangan dilakukan, bola masuk, dan selebrasi selesai.
+**2. Gol & Selebrasinya (Wajib Utuh)**
+   - **start_time**: 3 detik sebelum tendangan/gol terjadi (jangan ada build-up serangan terlalu panjang).
+   - **end_time**: Wajib diselesaikan setelah selebrasi gol selesai (saat komentator berteriak heboh dan sebelum siaran ulang berjalan terlalu lama).
 
-**3. Penyelamatan Krusial & Blunder Fatal**
-   - **Kriteria**: Penyelamatan luar biasa oleh kiper atau kesalahan fatal (blunder) pertahanan/kiper.
-   - **start_time**: Mulai sejak serangan lawan mendekati kotak penalti (build-up serangan).
-   - **end_time**: Setelah reaksi kecewa/heboh setelah aksi tersebut selesai.
+**3. Pelanggaran Keras & Kartu Merah**
+   - **start_time**: 3 detik sebelum benturan fisik atau tekel terjadi.
+   - **end_time**: Setelah kartu diberikan oleh wasit dan emosi mereda.
 
-**4. Emosi Tinggi, Kartu Merah, & Kontroversi Wasit**
-   - **Kriteria**: Keributan antar pemain, kartu merah, atau protes keras kepada wasit.
-   - **start_time**: Tepat beberapa detik sebelum benturan fisik atau pelanggaran keras terjadi.
-   - **end_time**: Setelah kartu diberikan wasit dan emosi mereda.
+**4. Gameplay Bagus, Freekick Cantik, atau Skill Individu**
+   - **start_time**: 3 detik sebelum aksi individu atau eksekusi tendangan bebas dilakukan.
+   - **end_time**: Setelah bola masuk gawang, diselamatkan kiper, atau aksi tersebut berakhir sepenuhnya.
 
-### B. REKOMENDASI DURASI:
-- Target durasi klip berkisar antara {min_dur}–{max_dur} detik. Hal ini cukup untuk menampilkan urutan lengkap: **Awal Pelanggaran/Build-up → Eksekusi/Aksi Puncak → Selebrasi/Reaksi Emosi**.
-- Jangan memotong di tengah-tengah selebrasi gol atau saat bola masih menggelinding aktif.
+### B. KATA KUNCI TRANSKRIP YANG WAJIB DICARI (PENTING):
+Gunakan kata kunci berikut di dalam transkrip untuk menemukan momen krusial:
+- **Momen Gol**: "gol", "goal", "skor", "menang", "bobol", "masuk", "gawang", "tembakan", "shooting", "shoot", "jebol", "eksekusi".
+- **Tendangan Bebas / Freekick**: "free kick", "tendangan bebas", "pelanggaran", "foul", "dijatuhkan", "tackle", "kartu", "wasit", "pelanggar".
+- **Gameplay & Penyelamatan**: "selamatkan", "kiper", "tepis", "blok", "penyelamatan", "hebat", "dihalau", "umpan", "assist".
+- **Komentator Heboh**: Teriakan heboh komentator seperti "Ooo", "Ah", "Ya ampun", "Luar biasa", "Aduhai", "Gila".
 
-### C. KATA KUNCI TRANSKRIP YANG WAJIB DICARI (PENTING):
-Teks transkrip dari Whisper untuk video sepak bola biasanya memiliki petunjuk suara/kata penting. Cari kata kunci berikut untuk menemukan momen:
-- **Momen Gol / Goal**: "gol", "goal", "skor", "menang", "bobol", "masuk", "gawang", "skor", "tembakan", "shooting", "shuts", "shoot", "jebol".
-- **Tendangan Bebas / Free Kick**: "free kick", "tendangan bebas", "pelanggaran", "foul", "dijatuhkan", "tackle", "kartu", "wasit", "pelanggar".
-- **Penyelamatan**: "selamatkan", "kiper", "tepis", "blok", "penyelamatan", "hebat", "dihalau".
-- **Komentator Heboh**: Teriakan berulang, kata-kata yang diucapkan dengan tanda seru, atau ekspresi terkejut komentator (seperti: "Ooo", "Ah", "Ya ampun", "Luar biasa", "Aduhai").
+### C. REKOMENDASI DURASI & AUDIO:
+- Target durasi klip berkisar antara {min_dur}–{max_dur} detik.
+- Pertahankan audio asli komentator yang heboh/spontan sebagai prioritas utama.
+- Jangan memotong di tengah-tengah teriakan komentator atau di tengah selebrasi aktif.
+- Jika satu kejadian/gol diulang beberapa kali, pilih momen pertama yang paling natural (live)."""
 
-### D. ATURAN PRIORITAS UTAMA (WAJIB DIIKUTI):
-1. **PRIORITASKAN GOL & FREE KICK**: Jika dalam transkrip ada kalimat atau komentator yang merujuk pada Gol (Goal) atau Tendangan Bebas (Free Kick), momen tersebut **WAJIB** dimasukkan ke dalam daftar klip terbaik. Jangan dilewati!
-2. **JANGAN DUPLIKAT**: Jika satu gol atau kejadian diulang beberapa kali dalam transkrip (karena komentator mengulang cerita atau tayangan ulang dibahas), cukup pilih satu klip terbaik untuk kejadian tersebut (biasanya momen langsung/live pertamanya). Jangan memilih kejadian yang sama dua kali!"""
     elif content_type == "general":
-        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: UMUM / LAINNYA)
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: FILM / DRAMA)
 
 ### A. POLA KONTEN YANG TERBUKTI VIRAL:
+Fokus pada adegan dengan tensi dialog tinggi, plot twist menarik, konflik antar karakter, atau aksi visual yang intens.
 
-**1. Momen Lucu / Komedi**
-   Contoh: Lelucon spontan, kejadian lucu tak terduga, ekspresi konyol.
-   → Penonton tertawa dan langsung membagikannya ke teman.
+**1. Penentuan HOOK di Awal Klip (3-5 DETIK PERTAMA):**
+   - Cari adegan pembuka yang memiliki tensi dialog tinggi (teriakan, konfrontasi, atau pernyataan tajam), plot twist mengejutkan, atau aksi visual berkecepatan tinggi.
+   - 3-5 detik pertama wajib langsung menyajikan klimaks konflik/aksi tersebut agar penonton langsung terpikat.
 
-**2. Tips Cepat / Life Hack**
-   Contoh: Cara instan menyelesaikan masalah sehari-hari, rahasia produktivitas.
-   → Penonton menyimpan video untuk ditonton nanti.
+**2. Cara Menentukan start_time:**
+   - Mulai tepat saat konflik memuncak atau kalimat konfrontatif pertama diucapkan (misal: tepat sebelum teriakan atau pernyataan kaget dimulai).
+   - Hindari basa-basi sunyi atau transisi pemandangan yang lambat di awal klip.
 
-**3. Pernyataan Mengejutkan**
-   Contoh: Opini berani, klaim kontroversial, atau fakta unik yang berlawanan dengan anggapan umum.
-   → Memancing diskusi di kolom komentar.
+**3. Cara Menentukan end_time:**
+   - Potong tepat di akhir kalimat utuh (dialog selesai sepenuhnya) setelah reaksi mengejutkan dari karakter terlihat.
+   - Jangan memotong di tengah-tengah kata atau saat karakter sedang menarik napas untuk berbicara kembali.
 
-**4. Kejadian Tak Terduga (Unboxing/Review/Vlog)**
-   Contoh: Hasil akhir eksperimen yang gagal/berhasil, reaksi jujur saat mencoba sesuatu pertama kali.
-   → Penonton penasaran dengan akhir video.
+### B. KATA KUNCI & INDIKATOR DI TRANSKRIP (PENTING):
+Gunakan indikator ini untuk menemukan momen terbaik:
+- **Tensi Tinggi / Konflik**: "apa", "kenapa", "pergi", "bohong", "siapa", "kamu", "benci", "kurang ajar", "diam", tanda seru (!), atau tanda tanya (?) berulang.
+- **Plot Twist / Kejutan**: "ternyata", "sebenarnya", "bukan", "rahasia", "membunuh", "mati", "hilang", "menemukan".
 
-### B. CARA MENENTUKAN start_time:
-- Mulai tepat di mana topik/peristiwa menarik tersebut dimulai.
-- Gunakan kalimat hook pembuka yang langsung menarik perhatian.
+### C. REKOMENDASI DURASI:
+- Target durasi klip berkisar antara {min_dur}–{max_dur} detik."""
 
-### C. CARA MENENTUKAN end_time:
-- Akhiri setelah poin utama tersampaikan secara utuh.
-- Target: {min_dur}–{max_dur} detik."""
     else:
-        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: PODCAST / DISKUSI)
+        framework_text = f"""## FRAMEWORK MEMILIH KLIP VIRAL (TIPE: PODCAST / TALKSHOW)
 
 ### A. POLA KONTEN YANG TERBUKTI VIRAL:
+Fokus pada cerita menarik, sedih, emosional, motivasi, perjuangan hidup, pengalaman berharga, kontras pendapat, pernyataan kontroversial, atau kesimpulan mengejutkan.
 
-**1. Pattern "Orang Nggak Tahu Ini"**
-   Contoh pembuka: "Banyak orang salah kaprah soal...", "Faktanya yang jarang diketahui...", "Ternyata selama ini kita..."
-   → Langsung memancing rasa ingin tahu
+**1. Penentuan HOOK di Awal Klip (3-5 DETIK PERTAMA):**
+   - Cari kalimat pembuka yang mengandung kontras ("Banyak orang salah kaprah..."), pernyataan kontroversial, pertanyaan retoris yang memancing rasa penasaran, atau kesimpulan mengejutkan.
+   - Kalimat pembuka ini harus disajikan langsung di 3 detik pertama klip sebagai penarik perhatian. DILARANG memulai dengan basa-basi.
 
-**2. Pattern Konflik/Kontroversi**
-   Contoh: Perdebatan, pendapat yang berlawanan dengan mainstream, cerita yang bikin emosi
-   → Penonton terdorong berkomentar / share
+**2. Cara Menentukan start_time:**
+   - Mulai tepat di mana kalimat hook dimulai. Jangan ada jeda hening atau basa-basi "ehm", "jadi begini" di awal.
 
-**3. Pattern "Twist / Kejutan"**
-   Contoh: Cerita yang berakhir tidak terduga, fakta yang berlawanan ekspektasi
-   → Penonton terkejut dan mau menonton ulang
+**3. Cara Menentukan end_time:**
+   - Potong tepat di akhir kalimat utuh setelah poin utama tersampaikan secara lengkap dan beresonansi kuat.
+   - DILARANG memotong menggantung di tengah kalimat.
 
-**4. Pattern "Tutorial Rahasia"**
-   Contoh: Tips spesifik yang tidak diketahui banyak orang, cara mudah yang tidak terpikirkan
-   → Penonton menyimpan dan share ke teman
+### B. KATA KUNCI & INDIKATOR EMOSI DI TRANSKRIP (PENTING):
+Gunakan indikator ini untuk menemukan momen terbaik:
+- **Cerita Perjuangan / Motivasi / Emosi**: "perjuangan", "gagal", "sukses", "belajar", "menangis", "sedih", "susah", "miskin", "kaya", "kerja keras", "bangkit", "pengalaman", "hidup", "motivasi", "emosi".
+- **Pernyataan Kontroversial / Kontras**: "sebenarnya", "faktanya", "bohong", "salah", "jangan", "rahasia", "tidak tahu", "ternyata", "kontroversi".
+- **Kata Seru / Penekanan**: "bayangkan", "dengar", "ingat", "penting", "kuncinya".
 
-**5. Pattern Hook Kuat di Awal**
-   Contoh: Dimulai dengan pertanyaan besar, klaim mengejutkan, atau angka/statistik mengejutkan
-   → 3 detik pertama menentukan apakah ditonton sampai habis
-
-### B. CARA MENENTUKAN start_time:
-- Pilih TEPAT di mana kalimat hook dimulai
-- Cari momen di mana pembicara mengucapkan sesuatu yang langsung bikin penasaran
-- Jangan mulai saat pembicara masih "pemanasan" atau basa-basi
-
-### C. CARA MENENTUKAN end_time:
-- HARUS berakhir tepat setelah kalimat lengkap terucap.
-- Lebih baik 5 detik lebih panjang dari target daripada memotong kalimat.
-- Pastikan ada "resolusi" atau penutup dari topik yang dibahas
-- Jangan potong saat pembicara sedang membangun argumen yang belum selesai
-- Target: {min_dur}–{max_dur} detik, sistem akan menyesuaikan ke batas alami bicara"""
+### C. REKOMENDASI DURASI:
+- Target durasi klip berkisar antara {min_dur}–{max_dur} detik, menyesuaikan batas alami pembicaraan pembicara."""
 
     prompt = f"""Kamu adalah seorang editor video profesional yang sangat berpengalaman dalam membuat konten viral di TikTok, YouTube Shorts, dan Instagram Reels. Tugasmu: pilih {num_candidates} segmen TERBAIK dari video ini yang paling berpotensi viral jika dijadikan short clip.
 
